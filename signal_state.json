@@ -1,28 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "LONG",
-      "entry": 3654.43649,
-      "sl": 3651.43649,
-      "tp1": 3657.43649,
-      "tp2": 3660.43649,
-      "risk": 3.0,
-      "why": "M15 2-bar bull",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 30.0,
-      "atr_used": 0.42114071428565175,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [],
-      "id": "L20261127233813",
-      "created_at": "2026-11-27T23:38:13.042202+00:00",
-      "max_hours": 24
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -82,13 +59,40 @@
       "exit_price": 3652.89264,
       "closed_at": "2026-11-27T23:38:13.042202+00:00",
       "age_hours": 6.7
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3654.43649,
+      "sl": 3651.43649,
+      "tp1": 3657.43649,
+      "tp2": 3660.43649,
+      "risk": 3.0,
+      "why": "M15 2-bar bull",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 30.0,
+      "atr_used": 0.42114071428565175,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "L20261127233813",
+      "created_at": "2026-11-27T23:38:13.042202+00:00",
+      "max_hours": 24,
+      "result": "EXPIRED",
+      "exit_price": 3685.82065,
+      "pips": 0.0,
+      "closed_at": "2026-11-30T01:18:57.616110+00:00",
+      "age_hours": 49.7
     }
   ],
   "stats": {
-    "total": 2,
+    "total": 3,
     "wins": 2,
     "losses": 0,
-    "expired": 0,
+    "expired": 1,
     "breakeven": 0,
     "total_pips": 240.0
   },
