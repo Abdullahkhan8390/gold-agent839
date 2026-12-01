@@ -1,30 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "intraday",
-      "side": "SHORT",
-      "entry": 3636.89264,
-      "sl": 3648.89264,
-      "tp1": 3624.89264,
-      "tp2": 3612.89264,
-      "risk": 12.0,
-      "why": "H1 momentum (RSI 37)",
-      "hold": "4-24h",
-      "tf": "H1",
-      "sl_pips": 120.0,
-      "atr_used": 19.335880000000024,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 85,
-      "filter_notes": [
-        "\u26a0\ufe0f Very weak volume 0.12x on momentum"
-      ],
-      "id": "S20261130172344",
-      "created_at": "2026-11-30T17:23:44.144733+00:00",
-      "max_hours": 24
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -111,16 +86,49 @@
       "pips": 0.0,
       "closed_at": "2026-11-30T01:18:57.616110+00:00",
       "age_hours": 49.7
+    },
+    {
+      "kind": "intraday",
+      "side": "SHORT",
+      "entry": 3636.89264,
+      "sl": 3636.89264,
+      "tp1": 3624.89264,
+      "tp2": 3612.89264,
+      "risk": 12.0,
+      "why": "H1 momentum (RSI 37)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 19.335880000000024,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Very weak volume 0.12x on momentum"
+      ],
+      "id": "S20261130172344",
+      "created_at": "2026-11-30T17:23:44.144733+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796083200,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-01T04:42:36.456186+00:00",
+      "sl_moved_to_be": true,
+      "result": "WIN",
+      "pips": 180.0,
+      "exit_price": 3612.89264,
+      "closed_at": "2026-12-01T04:42:36.456186+00:00",
+      "age_hours": 11.3
     }
   ],
   "stats": {
-    "total": 3,
-    "wins": 2,
+    "total": 4,
+    "wins": 3,
     "losses": 0,
     "expired": 1,
     "breakeven": 0,
-    "total_pips": 240.0
+    "total_pips": 420.0
   },
-  "last_heartbeat": "2026-11-30T23:23:08.025679+00:00",
+  "last_heartbeat": "2026-12-01T04:42:36.456186+00:00",
   "last_c_warning": null
 }
