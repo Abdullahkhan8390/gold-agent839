@@ -1,5 +1,29 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3660.99213,
+      "sl": 3652.99213,
+      "tp1": 3668.99213,
+      "tp2": 3676.99213,
+      "risk": 8.0,
+      "why": "M15 momentum (RSI 77)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 6.4458721428571994,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "L20261201115850",
+      "created_at": "2026-12-01T11:58:50.552347+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796126330
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -160,6 +184,6 @@
     "breakeven": 0,
     "total_pips": 540.0
   },
-  "last_heartbeat": "2026-12-01T11:15:25.688392+00:00",
+  "last_heartbeat": "2026-12-01T11:58:50.552347+00:00",
   "last_c_warning": null
 }
