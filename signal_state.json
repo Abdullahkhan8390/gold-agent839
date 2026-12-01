@@ -4,7 +4,7 @@
       "kind": "scalp",
       "side": "SHORT",
       "entry": 3608.28462,
-      "sl": 3616.28462,
+      "sl": 3608.28462,
       "tp1": 3600.28462,
       "tp2": 3592.28462,
       "risk": 8.0,
@@ -21,7 +21,10 @@
       "id": "S20261201160037",
       "created_at": "2026-12-01T16:00:37.264738+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796140837
+      "checked_until_ts": 1796142600,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-01T16:30:33.469625+00:00",
+      "sl_moved_to_be": true
     }
   ],
   "history": [
@@ -302,6 +305,6 @@
     "breakeven": 0,
     "total_pips": 680.0
   },
-  "last_heartbeat": "2026-12-01T16:00:37.264738+00:00",
+  "last_heartbeat": "2026-12-01T16:30:33.469625+00:00",
   "last_c_warning": null
 }
