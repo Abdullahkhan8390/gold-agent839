@@ -1,5 +1,31 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3647.37207,
+      "sl": 3639.37207,
+      "tp1": 3655.37207,
+      "tp2": 3663.37207,
+      "risk": 8.0,
+      "why": "M15 breakout > 3642.90",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 6.356692857142791,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [
+        "\u2705 Volume 1.29x"
+      ],
+      "id": "L20261202133029",
+      "created_at": "2026-12-02T13:30:29.096729+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796218229
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -548,6 +574,6 @@
     "breakeven": 4,
     "total_pips": 522.8
   },
-  "last_heartbeat": "2026-12-02T13:15:31.341587+00:00",
+  "last_heartbeat": "2026-12-02T13:30:29.096729+00:00",
   "last_c_warning": null
 }
