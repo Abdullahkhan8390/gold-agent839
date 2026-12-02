@@ -22,6 +22,29 @@
       "created_at": "2026-12-02T15:00:39.780248+00:00",
       "max_hours": 24,
       "checked_until_ts": 1796223639
+    },
+    {
+      "kind": "intraday",
+      "side": "SHORT",
+      "entry": 3653.10148,
+      "sl": 3665.10148,
+      "tp1": 3641.10148,
+      "tp2": 3629.10148,
+      "risk": 12.0,
+      "why": "H1 overbought (RSI 81)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 17.678620714285735,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "S20261202151530",
+      "created_at": "2026-12-02T15:15:30.602228+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796224530
     }
   ],
   "history": [
@@ -636,6 +659,6 @@
     "breakeven": 5,
     "total_pips": 695.7
   },
-  "last_heartbeat": "2026-12-02T15:00:39.780248+00:00",
+  "last_heartbeat": "2026-12-02T15:15:30.602228+00:00",
   "last_c_warning": null
 }
