@@ -1,5 +1,31 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3601.65676,
+      "sl": 3609.65676,
+      "tp1": 3593.65676,
+      "tp2": 3585.65676,
+      "risk": 8.0,
+      "why": "M15 momentum (RSI 69)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 9.085029999999993,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Weak volume 0.52x on momentum"
+      ],
+      "id": "S20261202054522",
+      "created_at": "2026-12-02T05:45:22.355736+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796190322
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -404,6 +430,6 @@
     "breakeven": 4,
     "total_pips": 900.0
   },
-  "last_heartbeat": "2026-12-02T04:15:23.257699+00:00",
+  "last_heartbeat": "2026-12-02T05:45:22.355736+00:00",
   "last_c_warning": null
 }
