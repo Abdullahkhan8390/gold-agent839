@@ -21,7 +21,7 @@
       "id": "S20261202151530",
       "created_at": "2026-12-02T15:15:30.602228+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796227200,
+      "checked_until_ts": 1796229000,
       "tp1_hit": true,
       "tp1_hit_at": "2026-12-02T16:00:38.422517+00:00",
       "sl_moved_to_be": true
