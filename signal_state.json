@@ -1,5 +1,29 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3623.31969,
+      "sl": 3630.361644,
+      "tp1": 3616.2777359999995,
+      "tp2": 3609.2357819999993,
+      "risk": 7.04195400000026,
+      "why": "M15 overbought (RSI 71)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 70.4,
+      "atr_used": 5.868295000000054,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "S20261202100039",
+      "created_at": "2026-12-02T10:00:39.223000+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796205639
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -464,6 +488,6 @@
     "breakeven": 4,
     "total_pips": 740.0
   },
-  "last_heartbeat": "2026-12-02T09:00:38.343813+00:00",
+  "last_heartbeat": "2026-12-02T10:00:39.223000+00:00",
   "last_c_warning": null
 }
