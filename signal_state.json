@@ -3,10 +3,10 @@
     {
       "kind": "intraday",
       "side": "SHORT",
-      "entry": 3588.86018,
-      "sl": 3588.86018,
-      "tp1": 3576.86018,
-      "tp2": 3564.86018,
+      "entry": 3589.24662,
+      "sl": 3601.24662,
+      "tp1": 3577.24662,
+      "tp2": 3565.24662,
       "risk": 12.0,
       "why": "H1 momentum (RSI 27)",
       "hold": "4-24h",
@@ -16,17 +16,12 @@
       "tp1_r": 1.0,
       "tp2_r": 2.0,
       "grade": "A",
-      "score": 85,
-      "filter_notes": [
-        "\u26a0\ufe0f Weak volume 0.68x on momentum"
-      ],
-      "id": "S20261202010040",
-      "created_at": "2026-12-02T01:00:40.038045+00:00",
+      "score": 100,
+      "filter_notes": [],
+      "id": "S20261202014525",
+      "created_at": "2026-12-02T01:45:25.258478+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796175000,
-      "tp1_hit": true,
-      "tp1_hit_at": "2026-12-02T01:30:31.653877+00:00",
-      "sl_moved_to_be": true
+      "checked_until_ts": 1796175925
     }
   ],
   "history": [
@@ -359,16 +354,49 @@
       "exit_price": 3608.54503,
       "closed_at": "2026-12-01T19:15:24.090419+00:00",
       "age_hours": 2.5
+    },
+    {
+      "kind": "intraday",
+      "side": "SHORT",
+      "entry": 3588.86018,
+      "sl": 3588.86018,
+      "tp1": 3576.86018,
+      "tp2": 3564.86018,
+      "risk": 12.0,
+      "why": "H1 momentum (RSI 27)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 18.45830428571435,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Weak volume 0.68x on momentum"
+      ],
+      "id": "S20261202010040",
+      "created_at": "2026-12-02T01:00:40.038045+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796175000,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-02T01:30:31.653877+00:00",
+      "sl_moved_to_be": true,
+      "result": "BREAKEVEN",
+      "pips": 60.0,
+      "exit_price": 3588.86018,
+      "closed_at": "2026-12-02T01:45:25.258478+00:00",
+      "age_hours": 0.7
     }
   ],
   "stats": {
-    "total": 11,
+    "total": 12,
     "wins": 6,
     "losses": 2,
     "expired": 1,
-    "breakeven": 2,
-    "total_pips": 780.0
+    "breakeven": 3,
+    "total_pips": 840.0
   },
-  "last_heartbeat": "2026-12-02T01:30:31.653877+00:00",
+  "last_heartbeat": "2026-12-02T01:45:25.258478+00:00",
   "last_c_warning": null
 }
