@@ -1,5 +1,29 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3639.01019,
+      "sl": 3631.01019,
+      "tp1": 3647.01019,
+      "tp2": 3655.01019,
+      "risk": 8.0,
+      "why": "M15 2-bar bull",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 4.62209214285716,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "L20261202124528",
+      "created_at": "2026-12-02T12:45:28.675944+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796215528
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -520,6 +544,6 @@
     "breakeven": 4,
     "total_pips": 602.8
   },
-  "last_heartbeat": "2026-12-02T12:30:30.703854+00:00",
+  "last_heartbeat": "2026-12-02T12:45:28.675944+00:00",
   "last_c_warning": null
 }
