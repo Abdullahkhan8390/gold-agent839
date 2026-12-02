@@ -1,31 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "LONG",
-      "entry": 3668.64774,
-      "sl": 3660.64774,
-      "tp1": 3676.64774,
-      "tp2": 3684.64774,
-      "risk": 8.0,
-      "why": "M15 breakout > 3666.83",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 5.092980714285626,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 85,
-      "filter_notes": [
-        "\u26a0\ufe0f Weak volume 0.4x on breakout"
-      ],
-      "id": "L20261202204533",
-      "created_at": "2026-12-02T20:45:33.898454+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1796244333
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -746,16 +720,46 @@
       "exit_price": 3667.37157,
       "closed_at": "2026-12-02T20:45:33.898454+00:00",
       "age_hours": 2.7
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3668.64774,
+      "sl": 3660.64774,
+      "tp1": 3676.64774,
+      "tp2": 3684.64774,
+      "risk": 8.0,
+      "why": "M15 breakout > 3666.83",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 5.092980714285626,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Weak volume 0.4x on breakout"
+      ],
+      "id": "L20261202204533",
+      "created_at": "2026-12-02T20:45:33.898454+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796244333,
+      "result": "LOSS",
+      "pips": -80.0,
+      "exit_price": 3660.64774,
+      "closed_at": "2026-12-02T21:15:37.145163+00:00",
+      "age_hours": 0.5
     }
   ],
   "stats": {
-    "total": 24,
+    "total": 25,
     "wins": 8,
-    "losses": 9,
+    "losses": 10,
     "expired": 1,
     "breakeven": 6,
-    "total_pips": 675.7
+    "total_pips": 595.7
   },
-  "last_heartbeat": "2026-12-02T20:45:33.898454+00:00",
+  "last_heartbeat": "2026-12-02T21:15:37.145163+00:00",
   "last_c_warning": null
 }
