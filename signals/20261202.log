@@ -916,3 +916,31 @@ Spot: 3655.37
 === 2026-12-02T19:30:32.386503+00:00 ===
 ⚠️ ABORT — GAP $9.59 > $8
 Live 3664.35 vs H1 3654.75
+
+
+=== 2026-12-02T19:45:30.059808+00:00 ===
+📈 RESULT(S)
+  🟢 WIN · BUY 3646.04 → 3662.04 (+120p) · 2.7h
+
+🔓 GOLD — Active
+⏰ 2026-12-03 00:45 PKT
+💰 Spot: 3662.33
+
+📊 Market:
+  H1 RSI: 79 · ATR: 17.11
+  Bias: M15 +1.00 (STRONG BULL) · H1 +1.00 (STRONG BULL) · H4 -0.33 (BEAR) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (3 upcoming)
+  DXY 4h: -0.04% (USD flat)
+  Volume: 0.32x (VERY WEAK)
+
+🔓 OPEN (1)
+  · 🔴 SELL @ 3655.37 [🏆 A]
+    SL 3667.37 · TP1 3643.37 · TP2 3631.37
+    Now 3662.33 → -70p
+    TP1 in 190p · TP2 in 310p
+    Age 1.7h · hold 4-24h
+
+📊 STATS (23)
+  W:8 L:8 BE:6 Exp:1 · Win 50% · +796p
