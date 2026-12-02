@@ -881,3 +881,33 @@ Spot: 3655.37
 
 📊 STATS (22)
   W:7 L:8 BE:6 Exp:1 · Win 47% · +676p
+
+
+=== 2026-12-02T19:15:28.475940+00:00 ===
+🔓 GOLD — Active
+⏰ 2026-12-03 00:15 PKT
+💰 Spot: 3661.13
+
+📊 Market:
+  H1 RSI: 79 · ATR: 17.11
+  Bias: M15 +1.00 (STRONG BULL) · H1 +1.00 (STRONG BULL) · H4 -0.33 (BEAR) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (3 upcoming)
+  DXY 4h: -0.02% (USD flat)
+  Volume: 0.04x (DEAD → signals blocked)
+
+🔓 OPEN (2)
+  · 🟢 BUY @ 3646.04 [🏆 A]
+    SL 3646.04 · TP1 3654.04 · TP2 3662.04 · SL→BE ✓
+    Now 3661.13 → +151p
+    TP2 in 9p · BE locked
+    Age 2.2h · hold 30m-4h
+  · 🔴 SELL @ 3655.37 [🏆 A]
+    SL 3667.37 · TP1 3643.37 · TP2 3631.37
+    Now 3661.13 → -58p
+    TP1 in 178p · TP2 in 298p
+    Age 1.2h · hold 4-24h
+
+📊 STATS (22)
+  W:7 L:8 BE:6 Exp:1 · Win 47% · +676p
