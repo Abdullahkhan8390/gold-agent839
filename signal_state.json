@@ -1,5 +1,30 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3733.57228,
+      "sl": 3725.8438085714283,
+      "sl_initial": 3725.8438085714283,
+      "tp1": 3741.3007514285714,
+      "tp2": 3749.029222857143,
+      "risk": 7.728471428571538,
+      "why": "M15 oversold (RSI 29)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 77.3,
+      "atr_used": 6.44039285714283,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "L20261203221527",
+      "created_at": "2026-12-03T22:15:27.049408+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796336127
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -1188,6 +1213,6 @@
     "breakeven": 10,
     "total_pips": 896.2
   },
-  "last_heartbeat": "2026-12-03T21:30:38.885893+00:00",
+  "last_heartbeat": "2026-12-03T22:15:27.049408+00:00",
   "last_c_warning": null
 }
