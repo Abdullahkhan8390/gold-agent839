@@ -1,15 +1,25 @@
 #!/usr/bin/env python3
 """
-agent.py v11.4 — D1 veto + volume block + intrabar + always-on heartbeat
-v11.4 fixes:
-1. BLOCK all signals if volume < 0.3x (generation level, not just grading)
-2. Intrabar TP/SL check using M15 bars (bar high/low, not just spot)
-3. D1 veto for INTRADAY signals (only fire WITH or neutral-against D1)
-4. Gap check tightened to $8 (was $15 or 1% of price, whichever larger)
-5. Heartbeat EVERY hour — includes open signal live PnL + age
-6. TP1 hit notification (🟡 alert to Telegram)
+agent.py v11.5 — D1 veto + volume block + intrabar + always-on heartbeat
+
+v11.5 fixes (regression harness: test_agent.py, 9/9 pass):
+1. Intrabar replay expiry se pehle — trade ki life ke andar TP hit ho to WIN, EXPIRED nahi
+2. sl_initial field: original SL hamesha bachta hai (R audit possible)
+3. find_scalp mein D1 veto wired (dd parameter)
+4. Volume VERY_WEAK momentum = -50 → C grade → blocked
+5. fetch_gc_volume_ratio: incomplete last bar skip, 0-volume bars aligned
+6. ATR sanity floor [2.0, 60.0] — stale bars se garbage signal nahi
+7. is_market_open(): Fri 21:00 UTC closed, Sun 22:00 UTC open
+
+v11.4 fixes (preserved):
+1. BLOCK all signals if volume < 0.3x
+2. Intrabar TP/SL check using M15 bars
+3. D1 veto for INTRADAY signals
+4. Gap check $8
+5. Heartbeat EVERY hour
+6. TP1 hit notification
 7. English labels for bias, DXY, volume, news
-8. Combined message: signal/TP1/result + heartbeat status (no duplicates)
+8. Combined message
 """
 import os, json, datetime, requests
 
@@ -30,6 +40,13 @@ VOLUME_DEAD = 0.3
 GAP_MAX_USD = 8.0
 M15_BAR_SECONDS = 900
 D1_VETO_THRESHOLD = 0.5
+
+# ---- v11.5 sanity limits ----
+ATR_MIN = 2.0            # gold M15 ATR normal range 4-12; below 2 = stale bars
+ATR_MAX = 60.0
+VOLUME_VERY_WEAK_PENALTY = 50
+FRI_CLOSE_UTC = 21.0     # COMEX gold weekly close
+SUN_OPEN_UTC = 22.0
 
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
@@ -84,6 +101,22 @@ def format_news(news_ok, news_event, news_events, now):
         if mins < 120:
             return f"✅ clear (next: {ne['title']} in {mins}min)"
     return "✅ clear (no high-impact USD)" if not news_events else f"✅ clear ({len(up)} upcoming)"
+
+
+# ==================== MARKET HOURS ====================
+
+def is_market_open(dt=None):
+    """COMEX gold: Sun 22:00 UTC → Fri 21:00 UTC."""
+    dt = dt or datetime.datetime.now(UTC)
+    wd = dt.weekday()               # Mon=0 ... Sun=6
+    hour = dt.hour + dt.minute / 60.0
+    if wd == 5:                     # Saturday
+        return False
+    if wd == 6:                     # Sunday — 22:00 UTC open
+        return hour >= SUN_OPEN_UTC
+    if wd == 4:                     # Friday — 21:00 UTC close
+        return hour < FRI_CLOSE_UTC
+    return True                     # Mon-Thu
 
 
 # ==================== DATA FETCH ====================
@@ -210,10 +243,15 @@ def fetch_gc_volume_ratio():
         j = fetch("1h", "5d", "GC=F")
         res = (j.get("chart") or {}).get("result") or [{}]
         q = ((res[0].get("indicators") or {}).get("quote") or [{}])[0]
-        v = [x for x in (q.get("volume") or []) if x is not None and x > 0]
-        if len(v) < 21: return None
-        last = v[-1]; avg = sum(v[-21:-1]) / 20
-        return round(last / avg, 2) if avg > 0 else None
+        raw = q.get("volume") or []
+        # None -> 0, par alignment KAYAM rakho (0-volume bar missing nahi hai)
+        v = [0 if x is None else x for x in raw]
+        if len(v) < 22: return None
+        closed = v[:-1]          # aakhri bar ABHI ban raha hai — chhod do
+        last = closed[-1]
+        avg = sum(closed[-21:-1]) / 20
+        if avg <= 0: return None
+        return round(last / avg, 2)
     except Exception:
         return None
 
@@ -255,7 +293,8 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
                 notes.append(f"✅ Volume {vr}x")
         elif "momentum" in why_lower:
             if vr < VOLUME_VERY_WEAK:
-                score -= 30; notes.append(f"⚠️ Very weak volume {vr}x on momentum")
+                score -= VOLUME_VERY_WEAK_PENALTY
+                notes.append(f"🚫 Very weak volume {vr}x on momentum")
             elif vr < VOLUME_WEAK_RATIO:
                 score -= 15; notes.append(f"⚠️ Weak volume {vr}x on momentum")
     if score >= 80: grade = "A"
@@ -388,7 +427,9 @@ def build(kind, tf, side, why, ref_atr=None):
     cfg = CFG[kind]
     p = tf["price"]
     a = ref_atr if ref_atr else tf["atr"]
-    if a <= 0: return None
+    if not (ATR_MIN <= a <= ATR_MAX):
+        print(f"[build] rejected — ATR {a:.2f} outside [{ATR_MIN},{ATR_MAX}]")
+        return None
     sl_mult = cfg["sl_mult"]
     min_dist = cfg["min_pips"] * PIP
     max_dist = cfg["max_pips"] * PIP
@@ -408,6 +449,7 @@ def build(kind, tf, side, why, ref_atr=None):
     tp1 = p + risk * cfg["tp1_r"] if side == "LONG" else p - risk * cfg["tp1_r"]
     tp2 = p + risk * cfg["tp2_r"] if side == "LONG" else p - risk * cfg["tp2_r"]
     return {"kind": kind, "side": side, "entry": p, "sl": sl,
+            "sl_initial": sl,
             "tp1": tp1, "tp2": tp2, "risk": risk,
             "why": why, "hold": cfg["hold"], "tf": tf["label"],
             "sl_pips": round(risk / PIP, 1), "atr_used": a,
@@ -416,15 +458,22 @@ def build(kind, tf, side, why, ref_atr=None):
 
 # ==================== FINDERS ====================
 
-def find_scalp(m, hh, h4s):
+def find_scalp(m, hh, h4s, dd):
     if not m or len(m["_bars"]) < 25: return []
+    if dd is None: return []
+    long_ok = hh["bias"] >= 0 and dd["bias"] >= -D1_VETO_THRESHOLD
+    short_ok = hh["bias"] <= 0 and dd["bias"] <= D1_VETO_THRESHOLD
+    if hh["bias"] >= 0 and not long_ok:
+        print(f"[veto] scalp LONG blocked — D1 {dd['bias']:+.2f}")
+    if hh["bias"] <= 0 and not short_ok:
+        print(f"[veto] scalp SHORT blocked — D1 {dd['bias']:+.2f}")
     a = m["atr"]; p = m["price"]; rsi = m["rsi"]
     bars = m["_bars"]; last = bars[-1]; prev = bars[-2]
     out = []
     lb = last["c"] > last["o"]; lbe = last["c"] < last["o"]; pb = prev["c"] > prev["o"]
     body = abs(last["c"] - last["o"])
     near = abs(p - m["e20"]) <= 1.0 * a
-    if hh["bias"] >= 0:
+    if long_ok:
         if lb and body > 0.35 * a and rsi < 78:
             out.append(("LONG", f"M15 momentum (RSI {rsi:.0f})"))
         if near and lb and rsi < 72:
@@ -435,7 +484,7 @@ def find_scalp(m, hh, h4s):
             out.append(("LONG", "M15 2-bar bull"))
         if rsi < 32:
             out.append(("LONG", f"M15 oversold (RSI {rsi:.0f})"))
-    if hh["bias"] <= 0:
+    if short_ok:
         if lbe and body > 0.35 * a and rsi > 22:
             out.append(("SHORT", f"M15 momentum (RSI {rsi:.0f})"))
         if near and lbe and rsi > 28:
@@ -568,28 +617,31 @@ def check_open_signals(st, price, now, bars=None):
         tp1 = sig["tp1"]; tp2 = sig["tp2"]; risk = sig["risk"]
         tp1_done = sig.get("tp1_hit", False)
 
+        # v11.5 — original SL hamesha bachao
+        if not sig.get("sl_initial"):
+            if tp1_done or sig.get("sl_moved_to_be"):
+                sig["sl_initial"] = entry - risk if side == "LONG" else entry + risk
+            else:
+                sig["sl_initial"] = sl
+
         if tp1_done and not sig.get("sl_moved_to_be"):
             sig["sl"] = entry; sig["sl_moved_to_be"] = True; sl = entry
             print(f"[migration] {sig.get('id','?')} SL→BE {entry:.2f}")
 
-        if age > sig.get("max_hours", MAX_HOURS_OPEN):
-            if tp1_done:
-                remain_r = (price - entry)/risk if side == "LONG" else (entry - price)/risk
-                pips = round((0.5 + 0.5 * remain_r) * risk / PIP, 1)
-            else:
-                pips = 0.0
-            sig.update({"result": "EXPIRED", "exit_price": price, "pips": pips,
-                        "closed_at": now.isoformat(), "age_hours": round(age, 1)})
-            resolved.append(sig); continue
+        max_h = sig.get("max_hours", MAX_HOURS_OPEN)
+        expiry_ts = created_ts + max_h * 3600
+        expired_now = now.timestamp() >= expiry_ts
 
         hit = None; hit_exit = None
 
-        # === INTRA-BAR CHECK (v11.4) ===
+        # === INTRA-BAR CHECK ===
         if bars:
             checked_ts = sig.get("checked_until_ts", int(created_ts))
             now_ts = now.timestamp()
             new_bars = [b for b in bars
-                        if b["t"] > checked_ts and (b["t"] + M15_BAR_SECONDS) < now_ts]
+                        if b["t"] > checked_ts
+                        and (b["t"] + M15_BAR_SECONDS) < now_ts
+                        and (b["t"] + M15_BAR_SECONDS) <= expiry_ts]
             for bar in new_bars:
                 bar_up = bar["c"] >= bar["o"]
                 if side == "LONG":
@@ -657,6 +709,15 @@ def check_open_signals(st, price, now, bars=None):
 
         if hit in ("SL", "TP2"):
             _resolve_sig(sig, hit, hit_exit, tp2, entry, sl, risk, now, age, tp1_done)
+            resolved.append(sig)
+        elif expired_now:
+            if tp1_done:
+                remain_r = (price - entry)/risk if side == "LONG" else (entry - price)/risk
+                pips = round((0.5 + 0.5 * remain_r) * risk / PIP, 1)
+            else:
+                pips = 0.0
+            sig.update({"result": "EXPIRED", "exit_price": price, "pips": pips,
+                        "closed_at": now.isoformat(), "age_hours": round(age, 1)})
             resolved.append(sig)
         elif hit == "TP1":
             sig["tp1_hit"] = True
@@ -862,12 +923,12 @@ def send_tg(text):
 # ==================== MAIN ====================
 
 def main():
-    print("=== agent.py v11.4 · D1 veto + volume block + intrabar + always-on heartbeat ===")
+    print("=== agent.py v11.5 · D1 veto + volume block + intrabar + always-on heartbeat ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
 
-    if now.weekday() >= 5:
-        print(f"[skip] {now_pkt} weekend"); return
+    if not is_market_open(now):
+        print(f"[skip] {now_pkt} market closed"); return
 
     print(f"[env] TD={'✓' if os.environ.get('TWELVEDATA_KEY') else '❌'} · "
           f"TG={'✓' if os.environ.get('TELEGRAM_TOKEN') else '❌'}")
@@ -937,7 +998,7 @@ def main():
         print(f"[tracker] {r['result']}: {r['side']} @ {r['entry']:.2f} → "
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
-    # ===== VOLUME BLOCK (v11.4) =====
+    # ===== VOLUME BLOCK =====
     volume_blocked = volume_ratio is not None and volume_ratio < VOLUME_DEAD
     cands = []
     if volume_blocked:
@@ -954,7 +1015,7 @@ def main():
         else:
             print(f"[gate] RSI {hh['rsi']:.0f} → normal mode")
             if m:
-                for side, why in find_scalp(m, hh, h4s):
+                for side, why in find_scalp(m, hh, h4s, dd):
                     b = build("scalp", m, side, why)
                     if b: cands.append(("⚡ SCALP", "⚡", b))
             for side, why in find_intraday(hh, h4s, dd):
