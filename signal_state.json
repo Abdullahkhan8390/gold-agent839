@@ -1,31 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "LONG",
-      "entry": 3739.29626,
-      "sl": 3731.29626,
-      "tp1": 3747.29626,
-      "tp2": 3755.29626,
-      "risk": 8.0,
-      "why": "M15 breakout > 3726.96",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 11.66509571428563,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [
-        "\u2705 Volume 2.87x"
-      ],
-      "id": "L20261203110042",
-      "created_at": "2026-12-03T11:00:42.720592+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1796297400
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -1019,16 +993,46 @@
       "exit_price": 3716.96225,
       "closed_at": "2026-12-03T11:00:42.720592+00:00",
       "age_hours": 1.0
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3739.29626,
+      "sl": 3731.29626,
+      "tp1": 3747.29626,
+      "tp2": 3755.29626,
+      "risk": 8.0,
+      "why": "M15 breakout > 3726.96",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 11.66509571428563,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [
+        "\u2705 Volume 2.87x"
+      ],
+      "id": "L20261203110042",
+      "created_at": "2026-12-03T11:00:42.720592+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796297400,
+      "result": "LOSS",
+      "pips": -80.0,
+      "exit_price": 3731.29626,
+      "closed_at": "2026-12-03T12:00:35.848503+00:00",
+      "age_hours": 1.0
     }
   ],
   "stats": {
-    "total": 33,
+    "total": 34,
     "wins": 12,
-    "losses": 13,
+    "losses": 14,
     "expired": 1,
     "breakeven": 7,
-    "total_pips": 796.2
+    "total_pips": 716.2
   },
-  "last_heartbeat": "2026-12-03T11:00:42.720592+00:00",
+  "last_heartbeat": "2026-12-03T12:00:35.848503+00:00",
   "last_c_warning": null
 }
