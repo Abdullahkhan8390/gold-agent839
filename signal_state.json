@@ -24,7 +24,8 @@
       "checked_until_ts": 1796311800,
       "tp1_hit": true,
       "tp1_hit_at": "2026-12-03T15:30:32.736002+00:00",
-      "sl_moved_to_be": true
+      "sl_moved_to_be": true,
+      "sl_initial": 3753.51965
     }
   ],
   "history": [
