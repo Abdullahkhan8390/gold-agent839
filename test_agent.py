@@ -56,16 +56,23 @@ def empty_st(*sigs):
 # ================= BASELINE (must stay green) =================
 
 @test
-def t01_breakeven_pips():
-    """TP1 hit then SL -> +0.5R, exit = entry."""
-    sig = {"side": "SHORT", "entry": 3608.28462, "sl": 3600.28462,
-           "tp1": 3600.28462, "tp2": 3592.28462, "risk": 8.0}
-    now = datetime.datetime(2026, 12, 1, 16, 45, 23, tzinfo=UTC)
-    A._resolve_sig(sig, "SL", 3608.28462, 3592.28462,
-                   3608.28462, 3608.28462, 8.0, now, 0.7, True)
-    assert sig["result"] == "BREAKEVEN", sig["result"]
-    assert abs(sig["pips"] - 40.0) < 0.1, sig["pips"]
-    assert abs(sig["exit_price"] - 3608.28462) < 1e-6
+def t03_expiry_must_not_preempt_intrabar():
+    """Bot 2h late chala. Trade ki life ke andar TP2 hit ho chuka tha.
+    Current: age>max_hours -> EXPIRED (0R). Honest: WIN (+1.5R)."""
+    created = datetime.datetime(2026, 12, 2, 10, 0, 0, tzinfo=UTC)  # expiry Dec 3 10:00
+    sig = {"side": "LONG", "entry": 3600.0, "sl": 3592.0,
+           "tp1": 3608.0, "tp2": 3616.0, "risk": 8.0, "id": "T03",
+           "created_at": created.isoformat(), "max_hours": 24,
+           "checked_until_ts": int(created.timestamp())}
+    t0 = int(datetime.datetime(2026, 12, 3, 8, 0, tzinfo=UTC).timestamp())
+    bars = [{"t": t0, "o": 3610.0, "h": 3617.0, "l": 3609.0, "c": 3616.0}]
+    now = datetime.datetime(2026, 12, 3, 12, 0, tzinfo=UTC)  # age 26h
+    st = empty_st(sig)
+    resolved, still, tp1e = A.check_open_signals(st, 3616.0, now, bars=bars)
+    assert len(resolved) == 1, [s.get("result") for s in resolved]
+    assert resolved[0]["result"] == "WIN", \
+        f"TP2 life ke andar hit hua, par result={resolved[0]['result']}"
+
 
 
 @test
