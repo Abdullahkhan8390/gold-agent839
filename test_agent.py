@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-test_agent.py — regression harness for agent.py (v11.4)
+test_agent.py — regression harness for agent.py (v11.5)
 
-Run:   python test_agent.py          (agent.py same folder mein hona chahiye)
+Run:   python test_agent.py
 
 PASS = passes now, must keep passing
 FAIL = fails now = known bug. Phase-1 fixes ke baad PASS ho jana chahiye.
@@ -56,6 +56,32 @@ def empty_st(*sigs):
 # ================= BASELINE (must stay green) =================
 
 @test
+def t01_breakeven_pips():
+    """TP1 hit then SL -> +0.5R, exit = entry."""
+    sig = {"side": "SHORT", "entry": 3608.28462, "sl": 3600.28462,
+           "tp1": 3600.28462, "tp2": 3592.28462, "risk": 8.0}
+    now = datetime.datetime(2026, 12, 1, 16, 45, 23, tzinfo=UTC)
+    A._resolve_sig(sig, "SL", 3608.28462, 3592.28462,
+                   3608.28462, 3608.28462, 8.0, now, 0.7, True)
+    assert sig["result"] == "BREAKEVEN", sig["result"]
+    assert abs(sig["pips"] - 40.0) < 0.1, sig["pips"]
+    assert abs(sig["exit_price"] - 3608.28462) < 1e-6
+
+
+@test
+def t02_win_pips():
+    """TP2 -> +1.5R (50% at TP1 + 100% remaining at TP2)."""
+    sig = {"side": "LONG", "entry": 3628.18373, "risk": 8.0}
+    now = datetime.datetime(2026, 11, 27, 23, 38, tzinfo=UTC)
+    A._resolve_sig(sig, "TP2", 3644.18373, 3644.18373,
+                   3628.18373, 3628.18373, 8.0, now, 8.2, True)
+    assert sig["result"] == "WIN", sig["result"]
+    assert abs(sig["pips"] - 120.0) < 0.1, sig["pips"]
+
+
+# ================= KNOWN BUGS (fail now) =================
+
+@test
 def t03_expiry_must_not_preempt_intrabar():
     """Bot 2h late chala. Trade ki life ke andar TP2 hit ho chuka tha.
     Current: age>max_hours -> EXPIRED (0R). Honest: WIN (+1.5R)."""
@@ -74,45 +100,9 @@ def t03_expiry_must_not_preempt_intrabar():
         f"TP2 life ke andar hit hua, par result={resolved[0]['result']}"
 
 
-
-@test
-def t02_win_pips():
-    """TP2 -> +1.5R (50% at TP1 + 100% remaining at TP2)."""
-    sig = {"side": "LONG", "entry": 3628.18373, "risk": 8.0}
-    now = datetime.datetime(2026, 11, 27, 23, 38, tzinfo=UTC)
-    A._resolve_sig(sig, "TP2", 3644.18373, 3644.18373,
-                   3628.18373, 3628.18373, 8.0, now, 8.2, True)
-    assert sig["result"] == "WIN", sig["result"]
-    assert abs(sig["pips"] - 120.0) < 0.1, sig["pips"]
-
-
-# ================= KNOWN BUGS (fail now) =================
-
-@test
-def t03_expiry_must_not_preempt_intrabar():
-    """BUG#1 replay trade #3 — Monday pe price TP2 se upar tha, par EXPIRED mila."""
-    created = datetime.datetime(2026, 11, 27, 23, 38, 13, tzinfo=UTC)
-    sig = {"kind": "scalp", "side": "LONG",
-           "entry": 3654.43649, "sl": 3651.43649,
-           "tp1": 3657.43649, "tp2": 3660.43649,
-           "risk": 3.0, "tp1_r": 1.0, "tp2_r": 2.0, "id": "T03",
-           "created_at": created.isoformat(), "max_hours": 24,
-           "checked_until_ts": int(created.timestamp())}
-    t0 = int(datetime.datetime(2026, 11, 29, 22, 0, tzinfo=UTC).timestamp())
-    highs = [3655.5, 3656.5, 3658.0, 3661.0, 3664.0]
-    bars = [{"t": t0 + i * 900, "o": 3655.0, "h": h, "l": 3654.9, "c": h}
-            for i, h in enumerate(highs)]
-    now = datetime.datetime(2026, 11, 30, 1, 18, 57, tzinfo=UTC)  # age 49.7h
-    st = empty_st(sig)
-    resolved, still, tp1e = A.check_open_signals(st, 3685.82065, now, bars=bars)
-    assert len(resolved) == 1, [s.get("result") for s in resolved]
-    assert resolved[0]["result"] == "WIN", \
-        f"price 3685.82 > TP2 3660.44, par result={resolved[0]['result']}"
-
-
 @test
 def t04_sl_initial_must_survive_be_move():
-    """BUG#3 TP1 ke baad sl→entry hota hai, par sl_initial mar jata hai."""
+    """TP1 ke baad sl->entry hota hai, par sl_initial mar jata hai."""
     created = datetime.datetime(2026, 12, 1, 11, 45, 24, tzinfo=UTC)
     sig = {"side": "LONG", "entry": 3645.24478, "sl": 3637.24478,
            "tp1": 3653.24478, "tp2": 3661.24478, "risk": 8.0, "id": "T04",
@@ -132,11 +122,11 @@ def t04_sl_initial_must_survive_be_move():
 
 @test
 def t05_scalp_must_respect_d1_veto():
-    """BUG#4 find_scalp(h4s) param leta hai par use nahi karta; dd param hai hi nahi."""
+    """find_scalp mein D1 veto wired hona chahiye."""
     m = mk_state(bias=0.33, atr=8.0, rsi=55.0, price=3600.0)
     hh = mk_state(bias=0.33, atr=18.0, rsi=55.0, price=3600.0)
     h4s = mk_state(bias=0.33)
-    dd = mk_state(bias=-1.00)          # strong bear D1
+    dd = mk_state(bias=-1.00)
     try:
         cands = A.find_scalp(m, hh, h4s, dd)
     except TypeError:
@@ -147,7 +137,7 @@ def t05_scalp_must_respect_d1_veto():
 
 @test
 def t06_very_weak_volume_must_not_fire():
-    """BUG#5 0.46x 'VERY WEAK' = 100-30 = 70 = grade B = FIRES."""
+    """0.46x VERY WEAK = grade B fail hona chahiye."""
     sig = {"side": "SHORT", "entry": 3609.3265,
            "why": "M15 momentum (RSI 71)", "risk": 8.0}
     ctx = {"news_ok": True, "news_event": None,
@@ -159,7 +149,7 @@ def t06_very_weak_volume_must_not_fire():
 
 @test
 def t07_volume_ratio_must_skip_incomplete_bar():
-    """BUG#6 v[-1] = abhi ka adhoora bar. 24 closed @100 + current @1 -> 0.01."""
+    """v[-1] = abhi ka adhoora bar. Skip hona chahiye."""
     orig = A.fetch
     vols = [100] * 24 + [1]
 
@@ -177,7 +167,7 @@ def t07_volume_ratio_must_skip_incomplete_bar():
 
 @test
 def t08_atr_sanity_floor():
-    """BUG#2 trade #3: gold M15 ATR 0.42 (asli range 4–12) — build() ne accept kiya."""
+    """gold M15 ATR 0.42 accept nahi hona chahiye."""
     m = A.state(mk_bars(80, base=3600.0), "M15")
     assert m is not None
     m["atr"] = 0.42
@@ -188,7 +178,7 @@ def t08_atr_sanity_floor():
 
 @test
 def t09_friday_late_must_skip():
-    """BUG#7 weekday>=5 skip karta hai, par Friday 22:00+ UTC (market band) chalta hai."""
+    """is_market_open() Friday 21:00+ pe closed dena chahiye."""
     assert hasattr(A, "is_market_open"), \
         "is_market_open() nahi — Friday 22:00+ pe stale bars se signal banta hai"
     fri = datetime.datetime(2026, 11, 27, 23, 0, tzinfo=UTC)
@@ -225,4 +215,3 @@ def run():
 
 if __name__ == "__main__":
     raise SystemExit(run())
-                     
