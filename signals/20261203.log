@@ -298,3 +298,40 @@ Spot: 3669.19
 
 📊 STATS (30)
   W:9 L:13 BE:7 Exp:1 · Win 41% · +436p
+
+
+=== 2026-12-03T05:45:25.171613+00:00 ===
+🥇 GOLD — 2026-12-03 10:45 PKT
+Spot: 3651.77
+
+⚡ SCALP [A]
+🟢 BUY @ 3651.77  [🏆 A · 100]
+  SL:  3643.77  (80p / $8.00)
+  TP1: 3659.77  (1.0R · 50%, SL→BE)
+  TP2: 3667.77  (2.0R · rest)
+  Why: M15 pullback EMA20
+  ATR: 8.78 · sized to 80p
+  Hold: 30m-4h · M15
+
+🔓 GOLD — Active
+⏰ 2026-12-03 10:45 PKT
+💰 Spot: 3651.77
+
+📊 Market:
+  H1 RSI: 48 · ATR: 14.93
+  Bias: M15 +0.33 (BULL) · H1 +1.00 (STRONG BULL) · H4 +0.33 (BULL) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (3 upcoming)
+  DXY 4h: +0.18% (USD firm → Gold mild bearish)
+  Volume: 0.31x (VERY WEAK)
+
+🔓 OPEN (1)
+  · 🟢 BUY @ 3651.77 [🏆 A]
+    SL 3643.77 · TP1 3659.77 · TP2 3667.77
+    Now 3651.77 → +0p
+    TP1 in 80p · TP2 in 160p
+    Age 0.0h · hold 30m-4h
+
+📊 STATS (30)
+  W:9 L:13 BE:7 Exp:1 · Win 41% · +436p
