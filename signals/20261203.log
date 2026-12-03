@@ -388,3 +388,23 @@ Live 3666.36 vs H1 3680.93
 === 2026-12-03T07:45:25.273440+00:00 ===
 ⚠️ ABORT — GAP $17.79 > $8
 Live 3663.14 vs H1 3680.93
+
+
+=== 2026-12-03T08:15:26.671852+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-03 13:15 PKT
+💰 Spot: 3659.92
+
+📊 Market:
+  H1 RSI: 52 · ATR: 17.26
+  Bias: M15 +0.33 (BULL) · H1 +1.00 (STRONG BULL) · H4 +0.33 (BULL) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (3 upcoming)
+  DXY 4h: +0.04% (USD flat)
+  Volume: 0.10x (DEAD → signals blocked)
+
+🔓 OPEN: 0
+
+📊 STATS (31)
+  W:10 L:13 BE:7 Exp:1 · Win 43% · +556p
