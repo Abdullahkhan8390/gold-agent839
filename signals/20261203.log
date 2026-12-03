@@ -210,3 +210,43 @@ Spot: 3672.55
 === 2026-12-03T03:30:29.198009+00:00 ===
 ⚠️ ABORT — GAP $8.70 > $8
 Live 3663.67 vs H1 3672.38
+
+
+=== 2026-12-03T03:45:23.530773+00:00 ===
+🥇 GOLD — 2026-12-03 08:45 PKT
+Spot: 3669.19
+
+⚡ SCALP [A]
+🟢 BUY @ 3669.19  [🏆 A · 100]
+  SL:  3661.19  (80p / $8.00)
+  TP1: 3677.19  (1.0R · 50%, SL→BE)
+  TP2: 3685.19  (2.0R · rest)
+  Why: M15 pullback EMA20
+  ATR: 11.70 · sized to 80p
+  Hold: 30m-4h · M15
+
+📈 RESULT(S)
+  🔴 LOSS · BUY 3672.55 → 3664.55 (-80p) · 0.7h
+
+🔓 GOLD — Active
+⏰ 2026-12-03 08:45 PKT
+💰 Spot: 3669.19
+
+📊 Market:
+  H1 RSI: 64 · ATR: 17.23
+  Bias: M15 +1.00 (STRONG BULL) · H1 +1.00 (STRONG BULL) · H4 +0.33 (BULL) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (3 upcoming)
+  DXY 4h: +0.12% (USD firm → Gold mild bearish)
+  Volume: 0.51x (WEAK)
+
+🔓 OPEN (1)
+  · 🟢 BUY @ 3669.19 [🏆 A]
+    SL 3661.19 · TP1 3677.19 · TP2 3685.19
+    Now 3669.19 → +0p
+    TP1 in 80p · TP2 in 160p
+    Age 0.0h · hold 30m-4h
+
+📊 STATS (29)
+  W:9 L:12 BE:7 Exp:1 · Win 43% · +516p
