@@ -1,5 +1,30 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3751.64134,
+      "sl": 3743.64134,
+      "sl_initial": 3743.64134,
+      "tp1": 3759.64134,
+      "tp2": 3767.64134,
+      "risk": 8.0,
+      "why": "M15 pullback EMA20",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 12.138629285714257,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "L20261203180044",
+      "created_at": "2026-12-03T18:00:44.132743+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796320844
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -1127,6 +1152,6 @@
     "breakeven": 9,
     "total_pips": 936.2
   },
-  "last_heartbeat": "2026-12-03T17:00:38.447390+00:00",
+  "last_heartbeat": "2026-12-03T18:00:44.132743+00:00",
   "last_c_warning": null
 }
