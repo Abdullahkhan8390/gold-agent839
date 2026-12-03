@@ -21,7 +21,7 @@
       "id": "L20261203000037",
       "created_at": "2026-12-03T00:00:37.516616+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796259600
+      "checked_until_ts": 1796261400
     },
     {
       "kind": "intraday",
@@ -46,7 +46,7 @@
       "id": "S20261203003028",
       "created_at": "2026-12-03T00:30:28.317333+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796259600
+      "checked_until_ts": 1796261400
     }
   ],
   "history": [
@@ -809,6 +809,6 @@
     "breakeven": 6,
     "total_pips": 595.7
   },
-  "last_heartbeat": "2026-12-03T00:30:28.317333+00:00",
+  "last_heartbeat": "2026-12-03T01:30:41.878202+00:00",
   "last_c_warning": null
 }
