@@ -37,7 +37,8 @@ DXY_CONFLICT_PCT = 0.4
 VOLUME_WEAK_RATIO = 0.8
 VOLUME_VERY_WEAK = 0.5
 VOLUME_DEAD = 0.3
-GAP_MAX_USD = 8.0
+GAP_MAX_USD = 8.0          # floor — data corruption only
+GAP_ATR_MULT = 2.0         # allow fast moves up to 2× H1 ATR
 M15_BAR_SECONDS = 900
 D1_VETO_THRESHOLD = 0.5
 
@@ -254,6 +255,29 @@ def fetch_gc_volume_ratio():
         return round(last / avg, 2)
     except Exception:
         return None
+def _h1_atr_bars(bars, period=14):
+    """Simple ATR from H1 bars. Self-contained, no deps."""
+    if not bars or len(bars) < period + 1:
+        return 10.0
+    trs = []
+    for i in range(1, len(bars)):
+        h, l, pc = bars[i]["h"], bars[i]["l"], bars[i - 1]["c"]
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+    return sum(trs[-period:]) / period
+
+
+def check_gap(live_p, h1_close, ref_atr):
+    """Gap check: allow fast moves, abort only on corruption.
+    Returns (ok, gap, threshold, reason).
+    """
+    gap = abs(live_p - h1_close)
+    threshold = max(GAP_MAX_USD, GAP_ATR_MULT * ref_atr)
+    if gap <= threshold:
+        return True, gap, threshold, None
+    return False, gap, threshold, \
+        f"gap ${gap:.2f} > ${threshold:.2f} (H1 ATR ${ref_atr:.2f})"
+
+
 
 
 def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
@@ -944,11 +968,12 @@ def main():
     print(f"[live] {live_p:.2f} from {live_src}")
 
     h1_close = h1[-1]["c"]
-    gap = abs(live_p - h1_close)
-    if gap > GAP_MAX_USD:
-        msg = f"⚠️ ABORT — GAP ${gap:.2f} > ${GAP_MAX_USD:.0f}\nLive {live_p:.2f} vs H1 {h1_close:.2f}"
-        print(msg); send_tg(msg); return
-    print(f"[data] CLEAN · gap=${gap:.2f}")
+ref_atr = _h1_atr_bars(h1, 14)
+ok, gap, threshold, reason = check_gap(live_p, h1_close, ref_atr)
+if not ok:
+    msg = f"⚠️ ABORT — {reason}\nLive {live_p:.2f} vs H1 {h1_close:.2f}"
+    print(msg); send_tg(msg); return
+print(f"[data] CLEAN · gap=${gap:.2f} (threshold ${threshold:.2f}, H1 ATR ${ref_atr:.2f})")
 
     m15, m15_src = derive_m15()
 
