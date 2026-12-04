@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
-"""
-agent.py v11.5 — D1 veto + volume block + intrabar + always-on heartbeat
-
+""" agent.py v11.5.1 — D1 veto + volume block + intrabar + always-on heartbeat
+v11.5.1 fixes (this release):
+  G1. Gap check → max($8 floor, 2× H1 ATR) — fast moves allowed, corruption still caught
+      (test_agent.py t10/t11/t12 in earlier draft; run separately)
 v11.5 fixes (regression harness: test_agent.py, 9/9 pass):
-1. Intrabar replay expiry se pehle — trade ki life ke andar TP hit ho to WIN, EXPIRED nahi
-2. sl_initial field: original SL hamesha bachta hai (R audit possible)
-3. find_scalp mein D1 veto wired (dd parameter)
-4. Volume VERY_WEAK momentum = -50 → C grade → blocked
-5. fetch_gc_volume_ratio: incomplete last bar skip, 0-volume bars aligned
-6. ATR sanity floor [2.0, 60.0] — stale bars se garbage signal nahi
-7. is_market_open(): Fri 21:00 UTC closed, Sun 22:00 UTC open
-
+ 1. Intrabar replay expiry se pehle — trade ki life ke andar TP hit ho to WIN, EXPIRED nahi
+ 2. sl_initial field: original SL hamesha bachta hai (R audit possible)
+ 3. find_scalp mein D1 veto wired (dd parameter)
+ 4. Volume VERY_WEAK momentum = -50 → C grade → blocked
+ 5. fetch_gc_volume_ratio: incomplete last bar skip, 0-volume bars aligned
+ 6. ATR sanity floor [2.0, 60.0] — stale bars se garbage signal nahi
+ 7. is_market_open(): Fri 21:00 UTC closed, Sun 22:00 UTC open
 v11.4 fixes (preserved):
-1. BLOCK all signals if volume < 0.3x
-2. Intrabar TP/SL check using M15 bars
-3. D1 veto for INTRADAY signals
-4. Gap check $8
-5. Heartbeat EVERY hour
-6. TP1 hit notification
-7. English labels for bias, DXY, volume, news
-8. Combined message
-"""
+ 1. BLOCK all signals if volume < 0.3x
+ 2. Intrabar TP/SL check using M15 bars
+ 3. D1 veto for INTRADAY signals
+ 4. Gap check $8
+ 5. Heartbeat EVERY hour
+ 6. TP1 hit notification
+ 7. English labels for bias, DXY, volume, news
+ 8. Combined message """
 import os, json, datetime, requests
 
 UTC = datetime.timezone.utc
@@ -37,8 +36,8 @@ DXY_CONFLICT_PCT = 0.4
 VOLUME_WEAK_RATIO = 0.8
 VOLUME_VERY_WEAK = 0.5
 VOLUME_DEAD = 0.3
-GAP_MAX_USD = 8.0          # floor — data corruption only
-GAP_ATR_MULT = 2.0         # allow fast moves up to 2× H1 ATR
+GAP_MAX_USD = 8.0          # hard floor — data corruption only
+GAP_ATR_MULT = 2.0         # v11.5.1 — allow fast moves up to 2× H1 ATR
 M15_BAR_SECONDS = 900
 D1_VETO_THRESHOLD = 0.5
 
@@ -255,29 +254,6 @@ def fetch_gc_volume_ratio():
         return round(last / avg, 2)
     except Exception:
         return None
-def _h1_atr_bars(bars, period=14):
-    """Simple ATR from H1 bars. Self-contained, no deps."""
-    if not bars or len(bars) < period + 1:
-        return 10.0
-    trs = []
-    for i in range(1, len(bars)):
-        h, l, pc = bars[i]["h"], bars[i]["l"], bars[i - 1]["c"]
-        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
-    return sum(trs[-period:]) / period
-
-
-def check_gap(live_p, h1_close, ref_atr):
-    """Gap check: allow fast moves, abort only on corruption.
-    Returns (ok, gap, threshold, reason).
-    """
-    gap = abs(live_p - h1_close)
-    threshold = max(GAP_MAX_USD, GAP_ATR_MULT * ref_atr)
-    if gap <= threshold:
-        return True, gap, threshold, None
-    return False, gap, threshold, \
-        f"gap ${gap:.2f} > ${threshold:.2f} (H1 ATR ${ref_atr:.2f})"
-
-
 
 
 def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
@@ -423,6 +399,30 @@ def atr_last(hs, ls, cs, n=14):
     for i in range(len(cs) - n, len(cs)):
         trs.append(max(hs[i] - ls[i], abs(hs[i] - cs[i - 1]), abs(ls[i] - cs[i - 1])))
     return sum(trs) / len(trs)
+
+
+# ---- v11.5.1 gap helpers ----
+
+def _h1_atr_bars(bars, period=14):
+    """Simple ATR from a list of {h,l,c} bars. Self-contained, no deps."""
+    if not bars or len(bars) < period + 1:
+        return 10.0
+    trs = []
+    for i in range(1, len(bars)):
+        h, l, pc = bars[i]["h"], bars[i]["l"], bars[i - 1]["c"]
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+    return sum(trs[-period:]) / period
+
+
+def check_gap(live_p, h1_close, ref_atr):
+    """Gap check: allow fast moves, abort only on corruption.
+    Returns (ok, gap, threshold, reason)."""
+    gap = abs(live_p - h1_close)
+    threshold = max(GAP_MAX_USD, GAP_ATR_MULT * ref_atr)
+    if gap <= threshold:
+        return True, gap, threshold, None
+    return False, gap, threshold, \
+        f"gap ${gap:.2f} > ${threshold:.2f} (H1 ATR ${ref_atr:.2f})"
 
 
 def state(rows, label):
@@ -813,15 +813,15 @@ def fmt_signal(sig, notes=None):
     arrow = "🟢 BUY" if sig["side"] == "LONG" else "🔴 SELL"
     grade = sig.get("grade", "?")
     badge = {"A": "🏆 A", "B": "⚠️ B", "C": "🟡 C", "D": "⚪ D"}.get(grade, grade)
-    body = (f"{arrow} @ {sig['entry']:.2f}  [{badge} · {sig.get('score','?')}]\n"
-            f"  SL:  {sig['sl']:.2f}  ({pips:.0f}p / ${sig['risk']:.2f})\n"
-            f"  TP1: {sig['tp1']:.2f}  ({sig.get('tp1_r',1.0)}R · 50%, SL→BE)\n"
-            f"  TP2: {sig['tp2']:.2f}  ({sig.get('tp2_r',2.0)}R · rest)\n"
-            f"  Why: {sig['why']}\n"
-            f"  ATR: {sig.get('atr_used',0):.2f} · sized to {pips:.0f}p\n"
-            f"  Hold: {sig['hold']} · {sig['tf']}")
+    body = (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]\n"
+            f" SL: {sig['sl']:.2f} ({pips:.0f}p / ${sig['risk']:.2f})\n"
+            f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0)}R · 50%, SL→BE)\n"
+            f" TP2: {sig['tp2']:.2f} ({sig.get('tp2_r',2.0)}R · rest)\n"
+            f" Why: {sig['why']}\n"
+            f" ATR: {sig.get('atr_used',0):.2f} · sized to {pips:.0f}p\n"
+            f" Hold: {sig['hold']} · {sig['tf']}")
     if notes:
-        body += "\n  " + "\n  ".join(notes)
+        body += "\n " + "\n ".join(notes)
     return body
 
 
@@ -831,7 +831,7 @@ def fmt_prev(res):
     for s in res:
         ic = {"WIN":"🟢","LOSS":"🔴","BREAKEVEN":"🟡","EXPIRED":"⚪"}.get(s["result"],"⚪")
         arr = "BUY" if s["side"] == "LONG" else "SELL"
-        lines.append(f"  {ic} {s['result']} · {arr} {s['entry']:.2f} → "
+        lines.append(f" {ic} {s['result']} · {arr} {s['entry']:.2f} → "
                      f"{s['exit_price']:.2f} ({s['pips']:+.0f}p) · {s['age_hours']}h")
     return "\n".join(lines)
 
@@ -842,7 +842,7 @@ def fmt_stats(st):
     dec = s["wins"] + s["losses"]
     wr = (s["wins"] / dec * 100) if dec > 0 else 0
     return (f"📊 STATS ({s['total']})\n"
-            f"  W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
+            f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
             f"Win {wr:.0f}% · {s['total_pips']:+.0f}p")
 
 
@@ -850,14 +850,13 @@ def fmt_tp1_event(t):
     arr = "🟢 BUY" if t["side"] == "LONG" else "🔴 SELL"
     half_pips = t["risk"] / PIP / 2
     lines = ["🟡 TP1 HIT — 50% Closed · SL → BE"]
-    lines.append(f"  ✅ {arr} @ {t['entry']:.2f} → TP1 {t['tp1']:.2f}")
-    lines.append(f"  Banked +{half_pips:.0f}p · SL moved to BE {t['entry']:.2f}")
-    lines.append(f"  TP2 {t['tp2']:.2f} still live · hold {t.get('hold','?')}")
+    lines.append(f" ✅ {arr} @ {t['entry']:.2f} → TP1 {t['tp1']:.2f}")
+    lines.append(f" Banked +{half_pips:.0f}p · SL moved to BE {t['entry']:.2f}")
+    lines.append(f" TP2 {t['tp2']:.2f} still live · hold {t.get('hold','?')}")
     return "\n".join(lines)
 
 
-def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
-                    news_events, dxy, vol, now, now_pkt, c_blocked=None):
+def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events, dxy, vol, now, now_pkt, c_blocked=None):
     has_open = len(st["open_signals"]) > 0
     lines = []
     lines.append(f"{'🔓' if has_open else '⏸'} GOLD — {'Active' if has_open else 'No position'}")
@@ -865,18 +864,18 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
     lines.append(f"💰 Spot: {spot:.2f}")
     lines.append("")
     lines.append("📊 Market:")
-    lines.append(f"  H1 RSI: {hh['rsi']:.0f} · ATR: {hh['atr']:.2f}")
+    lines.append(f" H1 RSI: {hh['rsi']:.0f} · ATR: {hh['atr']:.2f}")
     bias_parts = []
     if m: bias_parts.append(f"M15 {m['bias']:+.2f} ({bias_label(m['bias'])})")
     bias_parts.append(f"H1 {hh['bias']:+.2f} ({bias_label(hh['bias'])})")
     bias_parts.append(f"H4 {h4s['bias']:+.2f} ({bias_label(h4s['bias'])})")
     bias_parts.append(f"D1 {dd['bias']:+.2f} ({bias_label(dd['bias'])})")
-    lines.append(f"  Bias: {' · '.join(bias_parts)}")
+    lines.append(f" Bias: {' · '.join(bias_parts)}")
     lines.append("")
     lines.append("🔍 Filters:")
-    lines.append(f"  News: {format_news(news_ok, news_event, news_events, now)}")
-    lines.append(f"  DXY 4h: {dxy_label(dxy)}")
-    lines.append(f"  Volume: {volume_label(vol)}")
+    lines.append(f" News: {format_news(news_ok, news_event, news_events, now)}")
+    lines.append(f" DXY 4h: {dxy_label(dxy)}")
+    lines.append(f" Volume: {volume_label(vol)}")
     lines.append("")
     if st["open_signals"]:
         lines.append(f"🔓 OPEN ({len(st['open_signals'])})")
@@ -893,18 +892,18 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
                 tp1_in = (spot - s["tp1"]) / PIP if not s.get("tp1_hit") else 0
                 tp2_in = (spot - s["tp2"]) / PIP
             be_note = " · SL→BE ✓" if s.get("tp1_hit") else ""
-            lines.append(f"  · {arr} @ {s['entry']:.2f} [{badge}]")
-            lines.append(f"    SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{be_note}")
-            lines.append(f"    Now {spot:.2f} → {pnl:+.0f}p")
+            lines.append(f" · {arr} @ {s['entry']:.2f} [{badge}]")
+            lines.append(f" SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{be_note}")
+            lines.append(f" Now {spot:.2f} → {pnl:+.0f}p")
             if not s.get("tp1_hit"):
-                lines.append(f"    TP1 in {tp1_in:.0f}p · TP2 in {tp2_in:.0f}p")
+                lines.append(f" TP1 in {tp1_in:.0f}p · TP2 in {tp2_in:.0f}p")
             else:
-                lines.append(f"    TP2 in {tp2_in:.0f}p · BE locked")
+                lines.append(f" TP2 in {tp2_in:.0f}p · BE locked")
             try:
                 cr = datetime.datetime.fromisoformat(s["created_at"])
                 if cr.tzinfo is None: cr = cr.replace(tzinfo=UTC)
                 age_h = (now - cr).total_seconds() / 3600.0
-                lines.append(f"    Age {age_h:.1f}h · hold {s.get('hold','?')}")
+                lines.append(f" Age {age_h:.1f}h · hold {s.get('hold','?')}")
             except Exception: pass
     else:
         lines.append("🔓 OPEN: 0")
@@ -913,7 +912,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
         lines.append(f"🟡 Filtered this run ({len(c_blocked)}):")
         for n, e, s in c_blocked[:2]:
             arr = "🟢" if s["side"] == "LONG" else "🔴"
-            lines.append(f"  {arr} {s['side']} @ {s['entry']:.2f} (grade C)")
+            lines.append(f" {arr} {s['side']} @ {s['entry']:.2f} (grade C)")
     stats = fmt_stats(st)
     if stats:
         lines.append("")
@@ -947,7 +946,7 @@ def send_tg(text):
 # ==================== MAIN ====================
 
 def main():
-    print("=== agent.py v11.5 · D1 veto + volume block + intrabar + always-on heartbeat ===")
+    print("=== agent.py v11.5.1 · D1 veto + volume block + intrabar + always-on heartbeat ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
 
@@ -967,13 +966,14 @@ def main():
         live_p = h1[-1]["c"]; live_src = f"{core_src}(close)"
     print(f"[live] {live_p:.2f} from {live_src}")
 
+    # v11.5.1 — gap check: max($8 floor, 2× H1 ATR). Allows fast moves, catches corruption.
     h1_close = h1[-1]["c"]
-ref_atr = _h1_atr_bars(h1, 14)
-ok, gap, threshold, reason = check_gap(live_p, h1_close, ref_atr)
-if not ok:
-    msg = f"⚠️ ABORT — {reason}\nLive {live_p:.2f} vs H1 {h1_close:.2f}"
-    print(msg); send_tg(msg); return
-print(f"[data] CLEAN · gap=${gap:.2f} (threshold ${threshold:.2f}, H1 ATR ${ref_atr:.2f})")
+    ref_atr = _h1_atr_bars(h1, 14)
+    ok, gap, threshold, reason = check_gap(live_p, h1_close, ref_atr)
+    if not ok:
+        msg = f"⚠️ ABORT — {reason}\nLive {live_p:.2f} vs H1 {h1_close:.2f}"
+        print(msg); send_tg(msg); return
+    print(f"[data] CLEAN · gap=${gap:.2f} (threshold ${threshold:.2f}, H1 ATR ${ref_atr:.2f})")
 
     m15, m15_src = derive_m15()
 
@@ -988,7 +988,7 @@ print(f"[data] CLEAN · gap=${gap:.2f} (threshold ${threshold:.2f}, H1 ATR ${ref
         if tf is not None: tf["price"] = live_p
     spot = live_p
 
-    print(f"[main] H1 RSI={hh['rsi']:.0f} · ATR={hh['atr']:.2f}  "
+    print(f"[main] H1 RSI={hh['rsi']:.0f} · ATR={hh['atr']:.2f} "
           f"(M15 ATR={(m['atr'] if m else 0):.2f})")
     print(f"[main] D1 close={d1r[-1]['c']:.2f} · RSI={dd['rsi']:.0f}")
     bias_line = f"bias · "
