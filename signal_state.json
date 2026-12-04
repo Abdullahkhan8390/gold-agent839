@@ -1,30 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "LONG",
-      "entry": 3733.57228,
-      "sl": 3725.8438085714283,
-      "sl_initial": 3725.8438085714283,
-      "tp1": 3741.3007514285714,
-      "tp2": 3749.029222857143,
-      "risk": 7.728471428571538,
-      "why": "M15 oversold (RSI 29)",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 77.3,
-      "atr_used": 6.44039285714283,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [],
-      "id": "L20261203221527",
-      "created_at": "2026-12-03T22:15:27.049408+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1796341500
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -1203,16 +1178,48 @@
       "exit_price": 3756.43289,
       "closed_at": "2026-12-03T20:15:24.274927+00:00",
       "age_hours": 1.2
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3733.57228,
+      "sl": 3733.57228,
+      "sl_initial": 3725.8438085714283,
+      "tp1": 3741.3007514285714,
+      "tp2": 3749.029222857143,
+      "risk": 7.728471428571538,
+      "why": "M15 oversold (RSI 29)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 77.3,
+      "atr_used": 6.44039285714283,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "L20261203221527",
+      "created_at": "2026-12-03T22:15:27.049408+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796344200,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-04T00:30:49.141085+00:00",
+      "sl_moved_to_be": true,
+      "result": "BREAKEVEN",
+      "pips": 38.6,
+      "exit_price": 3733.57228,
+      "closed_at": "2026-12-04T00:30:49.141085+00:00",
+      "age_hours": 2.3
     }
   ],
   "stats": {
-    "total": 39,
+    "total": 40,
     "wins": 13,
     "losses": 15,
     "expired": 1,
-    "breakeven": 10,
-    "total_pips": 896.2
+    "breakeven": 11,
+    "total_pips": 934.8
   },
-  "last_heartbeat": "2026-12-03T23:30:28.952854+00:00",
+  "last_heartbeat": "2026-12-04T00:30:49.141085+00:00",
   "last_c_warning": null
 }
