@@ -1,5 +1,30 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3655.77246,
+      "sl": 3663.2152465714285,
+      "sl_initial": 3663.2152465714285,
+      "tp1": 3648.329673428572,
+      "tp2": 3640.8868868571435,
+      "risk": 7.442786571428314,
+      "why": "M15 reject EMA20",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 74.4,
+      "atr_used": 6.202322142857058,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "S20261204120036",
+      "created_at": "2026-12-04T12:00:36.182244+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796385636
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -1341,6 +1366,6 @@
     "breakeven": 12,
     "total_pips": 734.8
   },
-  "last_heartbeat": "2026-12-04T11:15:28.837084+00:00",
+  "last_heartbeat": "2026-12-04T12:00:36.182244+00:00",
   "last_c_warning": null
 }
