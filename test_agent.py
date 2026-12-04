@@ -212,6 +212,35 @@ def run():
         print("\nHar FAIL ek known bug hai. Phase-1 ke baad 9/9 PASS hona chahiye.")
     return 0 if not red else 1
 
+@test
+def t10_gap_allows_fast_moves():
+    """Fast move: gap $15 with ATR $20 → threshold $40, should pass."""
+    ok, gap, thresh, _ = A.check_gap(3600.0, 3615.0, 20.0)
+    assert ok, f"gap ${gap:.2f} vs threshold ${thresh:.2f} — should pass"
+    assert abs(gap - 15.0) < 0.01, f"gap calc wrong: {gap}"
 
+
+@test
+def t11_gap_catches_corruption():
+    """Real corruption: gap $500, ATR $10 → threshold $20, must abort."""
+    ok, gap, thresh, reason = A.check_gap(3600.0, 4100.0, 10.0)
+    assert not ok, f"corruption should abort"
+    assert reason is not None
+    assert "ATR" in reason, f"reason not informative: {reason}"
+
+
+@test
+def t12_todays_real_aborts_would_pass():
+    """Aaj ke 4 actual aborts — abhi pass hone chahiye the."""
+    scenarios = [
+        (3749.25, 3761.17, 22.0),   # gap $11.92
+        (3730.93, 3743.45, 22.0),   # gap $12.52
+        (3649.90, 3674.61, 25.0),   # gap $24.71
+        (3647.90, 3632.20, 25.0),   # gap $15.70
+    ]
+    for live, close, atr in scenarios:
+        ok, gap, thresh, reason = A.check_gap(live, close, atr)
+        assert ok, f"gap ${gap:.2f} (ATR ${atr}) wrongly aborted: {reason}"
+    
 if __name__ == "__main__":
     raise SystemExit(run())
