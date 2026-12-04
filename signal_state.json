@@ -3,28 +3,28 @@
     {
       "kind": "scalp",
       "side": "LONG",
-      "entry": 3766.19464,
-      "sl": 3758.19464,
-      "sl_initial": 3758.19464,
-      "tp1": 3774.19464,
-      "tp2": 3782.19464,
+      "entry": 3769.31775,
+      "sl": 3761.31775,
+      "sl_initial": 3761.31775,
+      "tp1": 3777.31775,
+      "tp2": 3785.31775,
       "risk": 8.0,
-      "why": "M15 breakout > 3760.95",
+      "why": "M15 breakout > 3769.22",
       "hold": "30m-4h",
       "tf": "M15",
       "sl_pips": 80.0,
-      "atr_used": 20.054251428571465,
+      "atr_used": 14.682968571428578,
       "tp1_r": 1.0,
       "tp2_r": 2.0,
       "grade": "A",
-      "score": 100,
+      "score": 85,
       "filter_notes": [
-        "\u2705 Volume 1.75x"
+        "\u26a0\ufe0f Weak volume 0.35x on breakout"
       ],
-      "id": "L20261204170039",
-      "created_at": "2026-12-04T17:00:39.321492+00:00",
+      "id": "L20261204173036",
+      "created_at": "2026-12-04T17:30:36.797423+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796403639
+      "checked_until_ts": 1796405436
     }
   ],
   "history": [
@@ -1553,16 +1553,50 @@
       "exit_price": 3769.04935,
       "closed_at": "2026-12-04T17:00:39.321492+00:00",
       "age_hours": 0.5
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3766.19464,
+      "sl": 3766.19464,
+      "sl_initial": 3758.19464,
+      "tp1": 3774.19464,
+      "tp2": 3782.19464,
+      "risk": 8.0,
+      "why": "M15 breakout > 3760.95",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 20.054251428571465,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [
+        "\u2705 Volume 1.75x"
+      ],
+      "id": "L20261204170039",
+      "created_at": "2026-12-04T17:00:39.321492+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796403639,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-04T17:30:36.797423+00:00",
+      "sl_moved_to_be": true,
+      "result": "BREAKEVEN",
+      "pips": 40.0,
+      "exit_price": 3766.19464,
+      "closed_at": "2026-12-04T17:30:36.797423+00:00",
+      "age_hours": 0.5
     }
   ],
   "stats": {
-    "total": 50,
+    "total": 51,
     "wins": 17,
     "losses": 18,
     "expired": 1,
-    "breakeven": 14,
-    "total_pips": 1386.4
+    "breakeven": 15,
+    "total_pips": 1426.4
   },
-  "last_heartbeat": "2026-12-04T17:00:39.321492+00:00",
+  "last_heartbeat": "2026-12-04T17:30:36.797423+00:00",
   "last_c_warning": null
 }
