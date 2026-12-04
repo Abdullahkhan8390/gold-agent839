@@ -1,33 +1,28 @@
 {
   "open_signals": [
     {
-      "kind": "intraday",
+      "kind": "scalp",
       "side": "LONG",
-      "entry": 3715.12427,
-      "sl": 3715.12427,
-      "sl_initial": 3703.12427,
-      "tp1": 3727.12427,
-      "tp2": 3739.12427,
-      "risk": 12.0,
-      "why": "H1 momentum (RSI 46)",
-      "hold": "4-24h",
-      "tf": "H1",
-      "sl_pips": 120.0,
-      "atr_used": 23.839087142857156,
+      "entry": 3733.99052,
+      "sl": 3725.99052,
+      "sl_initial": 3725.99052,
+      "tp1": 3741.99052,
+      "tp2": 3749.99052,
+      "risk": 8.0,
+      "why": "M15 2-bar bull",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 18.894918571428597,
       "tp1_r": 1.0,
       "tp2_r": 2.0,
       "grade": "A",
       "score": 100,
-      "filter_notes": [
-        "\u2705 Pullback entry (-0.5\u00d7ATR)"
-      ],
-      "id": "L20261204153029",
-      "created_at": "2026-12-04T15:30:29.642930+00:00",
+      "filter_notes": [],
+      "id": "L20261204160049",
+      "created_at": "2026-12-04T16:00:49.251524+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796398229,
-      "tp1_hit": true,
-      "tp1_hit_at": "2026-12-04T15:45:28.963857+00:00",
-      "sl_moved_to_be": true
+      "checked_until_ts": 1796400049
     }
   ],
   "history": [
@@ -1459,16 +1454,50 @@
       "exit_price": 3717.61032,
       "closed_at": "2026-12-04T15:30:29.642930+00:00",
       "age_hours": 1.0
+    },
+    {
+      "kind": "intraday",
+      "side": "LONG",
+      "entry": 3715.12427,
+      "sl": 3715.12427,
+      "sl_initial": 3703.12427,
+      "tp1": 3727.12427,
+      "tp2": 3739.12427,
+      "risk": 12.0,
+      "why": "H1 momentum (RSI 46)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 23.839087142857156,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [
+        "\u2705 Pullback entry (-0.5\u00d7ATR)"
+      ],
+      "id": "L20261204153029",
+      "created_at": "2026-12-04T15:30:29.642930+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796398229,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-04T15:45:28.963857+00:00",
+      "sl_moved_to_be": true,
+      "result": "WIN",
+      "pips": 180.0,
+      "exit_price": 3739.12427,
+      "closed_at": "2026-12-04T16:00:49.251524+00:00",
+      "age_hours": 0.5
     }
   ],
   "stats": {
-    "total": 47,
-    "wins": 14,
+    "total": 48,
+    "wins": 15,
     "losses": 18,
     "expired": 1,
     "breakeven": 14,
-    "total_pips": 966.4
+    "total_pips": 1146.4
   },
-  "last_heartbeat": "2026-12-04T15:45:28.963857+00:00",
+  "last_heartbeat": "2026-12-04T16:00:49.251524+00:00",
   "last_c_warning": null
 }
