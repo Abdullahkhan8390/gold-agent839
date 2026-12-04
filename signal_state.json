@@ -22,7 +22,7 @@
       "id": "S20261204060032",
       "created_at": "2026-12-04T06:00:32.289584+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796365800
+      "checked_until_ts": 1796367600
     }
   ],
   "history": [
@@ -1303,6 +1303,6 @@
     "breakeven": 11,
     "total_pips": 774.8
   },
-  "last_heartbeat": "2026-12-04T06:00:32.289584+00:00",
+  "last_heartbeat": "2026-12-04T07:00:36.202317+00:00",
   "last_c_warning": null
 }
