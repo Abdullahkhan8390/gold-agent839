@@ -308,3 +308,44 @@ Live 3642.19 vs H1 3632.20
 === 2026-12-04T08:45:25.530873+00:00 ===
 ⚠️ ABORT — GAP $15.71 > $8
 Live 3647.90 vs H1 3632.20
+
+
+=== 2026-12-04T09:00:38.936655+00:00 ===
+🥇 GOLD — 2026-12-04 14:00 PKT
+Spot: 3640.20
+
+⚡ SCALP [A]
+🔴 SELL @ 3640.20  [🏆 A · 85]
+  SL:  3648.20  (80p / $8.00)
+  TP1: 3632.20  (1.0R · 50%, SL→BE)
+  TP2: 3624.20  (2.0R · rest)
+  Why: M15 momentum (RSI 32)
+  ATR: 9.83 · sized to 80p
+  Hold: 30m-4h · M15
+  ⚠️ Weak volume 0.6x on momentum
+
+📈 RESULT(S)
+  🟡 BREAKEVEN · SELL 3646.04 → 3646.04 (+40p) · 3.0h
+
+🔓 GOLD — Active
+⏰ 2026-12-04 14:00 PKT
+💰 Spot: 3640.20
+
+📊 Market:
+  H1 RSI: 17 · ATR: 17.87
+  Bias: M15 -1.00 (STRONG BEAR) · H1 -0.33 (BEAR) · H4 -0.33 (BEAR) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (3 upcoming)
+  DXY 4h: +0.07% (USD flat)
+  Volume: 0.60x (WEAK)
+
+🔓 OPEN (1)
+  · 🔴 SELL @ 3640.20 [🏆 A]
+    SL 3648.20 · TP1 3632.20 · TP2 3624.20
+    Now 3640.20 → +0p
+    TP1 in 80p · TP2 in 160p
+    Age 0.0h · hold 30m-4h
+
+📊 STATS (43)
+  W:13 L:17 BE:12 Exp:1 · Win 43% · +815p
