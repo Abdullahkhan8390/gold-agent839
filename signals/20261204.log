@@ -492,3 +492,41 @@ Spot: 3655.77
 === 2026-12-04T13:45:24.179933+00:00 ===
 ⚠️ ABORT — gap $59.70 > $35.30 (H1 ATR $17.65)
 Live 3709.20 vs H1 3649.50
+
+
+=== 2026-12-04T14:00:38.311991+00:00 ===
+🥇 GOLD — 2026-12-04 19:00 PKT
+Spot: 3707.00
+
+🎯 INTRADAY [A]
+🟢 BUY @ 3707.00 [🏆 A · 100]
+ SL: 3695.00 (120p / $12.00)
+ TP1: 3719.00 (1.0R · 50%, SL→BE)
+ TP2: 3731.00 (2.0R · rest)
+ Why: H1 momentum (RSI 45)
+ ATR: 22.91 · sized to 120p
+ Hold: 4-24h · H1
+ ✅ DXY -0.42% (aligned)
+
+🔓 GOLD — Active
+⏰ 2026-12-04 19:00 PKT
+💰 Spot: 3707.00
+
+📊 Market:
+ H1 RSI: 45 · ATR: 22.91
+ Bias: M15 +0.33 (BULL) · H1 +0.33 (BULL) · H4 +0.33 (BULL) · D1 -0.33 (BEAR)
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: -0.42% (USD soft → Gold mild bullish)
+ Volume: 5.69x (VERY STRONG)
+
+🔓 OPEN (1)
+ · 🟢 BUY @ 3707.00 [🏆 A]
+ SL 3695.00 · TP1 3719.00 · TP2 3731.00
+ Now 3707.00 → +0p
+ TP1 in 120p · TP2 in 240p
+ Age 0.0h · hold 4-24h
+
+📊 STATS (45)
+ W:14 L:18 BE:12 Exp:1 · Win 44% · +846p
