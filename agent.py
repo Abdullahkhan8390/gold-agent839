@@ -1,25 +1,23 @@
 #!/usr/bin/env python3
-""" agent.py v11.5.1 — D1 veto + volume block + intrabar + always-on heartbeat
-v11.5.1 fixes (this release):
-  G1. Gap check → max($8 floor, 2× H1 ATR) — fast moves allowed, corruption still caught
-      (test_agent.py t10/t11/t12 in earlier draft; run separately)
+""" agent.py v11.5.2 — D1 veto + volume block + intrabar + always-on heartbeat
+v11.5.2 fixes (this release):
+  TP.1 Weak-volume SCALP → full exit at TP1 (1R). No runner, no BE risk.
+  TP.2 Strong-volume SCALP → 50% TP1 + runner to TP2 @ 1.2R
+  TP.3 INTRADAY / REVERSAL → unchanged (50% TP1 + TP2 @ 2R)
+  TP.4 Pips accounting fixed: TP2 win uses actual tp2_r (not hardcoded 1.5R)
+v11.5.1 fixes:
+  G1. Gap check → max($8 floor, 2× H1 ATR)
 v11.5 fixes (regression harness: test_agent.py, 9/9 pass):
- 1. Intrabar replay expiry se pehle — trade ki life ke andar TP hit ho to WIN, EXPIRED nahi
- 2. sl_initial field: original SL hamesha bachta hai (R audit possible)
- 3. find_scalp mein D1 veto wired (dd parameter)
- 4. Volume VERY_WEAK momentum = -50 → C grade → blocked
- 5. fetch_gc_volume_ratio: incomplete last bar skip, 0-volume bars aligned
- 6. ATR sanity floor [2.0, 60.0] — stale bars se garbage signal nahi
+ 1. Intrabar replay expiry se pehle
+ 2. sl_initial field
+ 3. find_scalp mein D1 veto wired
+ 4. Volume VERY_WEAK momentum = -50
+ 5. fetch_gc_volume_ratio: incomplete last bar skip
+ 6. ATR sanity floor [2.0, 60.0]
  7. is_market_open(): Fri 21:00 UTC closed, Sun 22:00 UTC open
 v11.4 fixes (preserved):
- 1. BLOCK all signals if volume < 0.3x
- 2. Intrabar TP/SL check using M15 bars
- 3. D1 veto for INTRADAY signals
- 4. Gap check $8
- 5. Heartbeat EVERY hour
- 6. TP1 hit notification
- 7. English labels for bias, DXY, volume, news
- 8. Combined message """
+ 1-8: volume<0.3 block, intrabar TP/SL, D1 veto, gap $8, hourly heartbeat,
+      TP1 notify, English labels, combined message """
 import os, json, datetime, requests
 
 UTC = datetime.timezone.utc
@@ -36,17 +34,19 @@ DXY_CONFLICT_PCT = 0.4
 VOLUME_WEAK_RATIO = 0.8
 VOLUME_VERY_WEAK = 0.5
 VOLUME_DEAD = 0.3
-GAP_MAX_USD = 8.0          # hard floor — data corruption only
-GAP_ATR_MULT = 2.0         # v11.5.1 — allow fast moves up to 2× H1 ATR
+GAP_MAX_USD = 8.0
+GAP_ATR_MULT = 2.0
 M15_BAR_SECONDS = 900
 D1_VETO_THRESHOLD = 0.5
 
-# ---- v11.5 sanity limits ----
-ATR_MIN = 2.0            # gold M15 ATR normal range 4-12; below 2 = stale bars
+ATR_MIN = 2.0
 ATR_MAX = 60.0
 VOLUME_VERY_WEAK_PENALTY = 50
-FRI_CLOSE_UTC = 21.0     # COMEX gold weekly close
+FRI_CLOSE_UTC = 21.0
 SUN_OPEN_UTC = 22.0
+
+STRONG_SCALP_TP2_R = 1.2    # v11.5.2 — strong scalp TP2
+WEAK_SCALP_FULL_TP1 = True  # v11.5.2 — weak scalp exits fully at TP1
 
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
@@ -106,17 +106,13 @@ def format_news(news_ok, news_event, news_events, now):
 # ==================== MARKET HOURS ====================
 
 def is_market_open(dt=None):
-    """COMEX gold: Sun 22:00 UTC → Fri 21:00 UTC."""
     dt = dt or datetime.datetime.now(UTC)
-    wd = dt.weekday()               # Mon=0 ... Sun=6
+    wd = dt.weekday()
     hour = dt.hour + dt.minute / 60.0
-    if wd == 5:                     # Saturday
-        return False
-    if wd == 6:                     # Sunday — 22:00 UTC open
-        return hour >= SUN_OPEN_UTC
-    if wd == 4:                     # Friday — 21:00 UTC close
-        return hour < FRI_CLOSE_UTC
-    return True                     # Mon-Thu
+    if wd == 5: return False
+    if wd == 6: return hour >= SUN_OPEN_UTC
+    if wd == 4: return hour < FRI_CLOSE_UTC
+    return True
 
 
 # ==================== DATA FETCH ====================
@@ -244,10 +240,9 @@ def fetch_gc_volume_ratio():
         res = (j.get("chart") or {}).get("result") or [{}]
         q = ((res[0].get("indicators") or {}).get("quote") or [{}])[0]
         raw = q.get("volume") or []
-        # None -> 0, par alignment KAYAM rakho (0-volume bar missing nahi hai)
         v = [0 if x is None else x for x in raw]
         if len(v) < 22: return None
-        closed = v[:-1]          # aakhri bar ABHI ban raha hai — chhod do
+        closed = v[:-1]
         last = closed[-1]
         avg = sum(closed[-21:-1]) / 20
         if avg <= 0: return None
@@ -401,10 +396,7 @@ def atr_last(hs, ls, cs, n=14):
     return sum(trs) / len(trs)
 
 
-# ---- v11.5.1 gap helpers ----
-
 def _h1_atr_bars(bars, period=14):
-    """Simple ATR from a list of {h,l,c} bars. Self-contained, no deps."""
     if not bars or len(bars) < period + 1:
         return 10.0
     trs = []
@@ -415,8 +407,6 @@ def _h1_atr_bars(bars, period=14):
 
 
 def check_gap(live_p, h1_close, ref_atr):
-    """Gap check: allow fast moves, abort only on corruption.
-    Returns (ok, gap, threshold, reason)."""
     gap = abs(live_p - h1_close)
     threshold = max(GAP_MAX_USD, GAP_ATR_MULT * ref_atr)
     if gap <= threshold:
@@ -480,6 +470,33 @@ def build(kind, tf, side, why, ref_atr=None):
             "tp1_r": cfg["tp1_r"], "tp2_r": cfg["tp2_r"]}
 
 
+def apply_tp_policy(sig, ctx):
+    """v11.5.2 — TP policy depending on setup quality.
+    - Weak-volume SCALP → full exit at TP1 (1R)
+    - Strong-volume SCALP → 50% TP1 + runner to TP2 @ 1.2R
+    - INTRADAY / REVERSAL → unchanged (50% TP1 + TP2 @ 2R)
+    """
+    vol = ctx.get("volume_ratio")
+    kind = sig["kind"]
+    weak_vol = (vol is None) or (vol < VOLUME_WEAK_RATIO)
+    if kind == "scalp" and weak_vol and WEAK_SCALP_FULL_TP1:
+        sig["tp1_full_close"] = True
+        sig["tp_policy"] = f"weak scalp ({vol}x) → full exit at TP1 (1R)"
+    elif kind == "scalp":
+        risk = sig["risk"]
+        if sig["side"] == "LONG":
+            sig["tp2"] = round(sig["entry"] + risk * STRONG_SCALP_TP2_R, 2)
+        else:
+            sig["tp2"] = round(sig["entry"] - risk * STRONG_SCALP_TP2_R, 2)
+        sig["tp2_r"] = STRONG_SCALP_TP2_R
+        sig["tp1_full_close"] = False
+        sig["tp_policy"] = f"strong scalp ({vol}x) → 50% TP1 + 50% TP2 @ {STRONG_SCALP_TP2_R}R"
+    else:
+        sig["tp1_full_close"] = False
+        sig["tp_policy"] = f"{kind} → 50% TP1 + 50% TP2 @ {sig['tp2_r']}R"
+    return sig
+
+
 # ==================== FINDERS ====================
 
 def find_scalp(m, hh, h4s, dd):
@@ -523,7 +540,6 @@ def find_scalp(m, hh, h4s, dd):
 
 
 def find_intraday(hh, h4s, dd):
-    """v11.4: D1 veto — only fire WITH or neutral-against D1."""
     if not hh or len(hh["_bars"]) < 21: return []
     a = hh["atr"]; p = hh["price"]; rsi = hh["rsi"]
     bars = hh["_bars"]; last = bars[-1]; prev = bars[-2]
@@ -534,9 +550,9 @@ def find_intraday(hh, h4s, dd):
     long_allowed = (hh["bias"] >= 0 or h4s["bias"] >= 0) and dd["bias"] >= -D1_VETO_THRESHOLD
     short_allowed = (hh["bias"] <= 0 or h4s["bias"] <= 0) and dd["bias"] <= D1_VETO_THRESHOLD
     if not long_allowed and (hh["bias"] >= 0 or h4s["bias"] >= 0):
-        print(f"[veto] LONG blocked — D1 bias {dd['bias']:+.2f} ({bias_label(dd['bias'])})")
+        print(f"[veto] LONG blocked — D1 bias {dd['bias']:+.2f}")
     if not short_allowed and (hh["bias"] <= 0 or h4s["bias"] <= 0):
-        print(f"[veto] SHORT blocked — D1 bias {dd['bias']:+.2f} ({bias_label(dd['bias'])})")
+        print(f"[veto] SHORT blocked — D1 bias {dd['bias']:+.2f}")
     if long_allowed:
         if lb and body > 0.35 * a and rsi < 76:
             out.append(("LONG", f"H1 momentum (RSI {rsi:.0f})"))
@@ -620,9 +636,16 @@ def _resolve_sig(sig, hit, exit_p, tp2, entry, sl, risk, now, age, tp1_done):
                         "pips": round(-risk / PIP, 1),
                         "exit_price": sl})
     elif hit == "TP2":
+        # v11.5.2 — use actual tp2_r (was hardcoded 1.5R)
+        tp2_r = sig.get("tp2_r", 2.0)
+        pips_r = 0.5 + 0.5 * tp2_r
         sig.update({"result": "WIN",
-                    "pips": round(1.5 * risk / PIP, 1),
+                    "pips": round(pips_r * risk / PIP, 1),
                     "exit_price": tp2})
+    elif hit == "TP1_FULL":
+        sig.update({"result": "WIN",
+                    "pips": round(1.0 * risk / PIP, 1),
+                    "exit_price": exit_p})
     sig.update({"closed_at": now.isoformat(), "age_hours": round(age, 1)})
 
 
@@ -640,8 +663,8 @@ def check_open_signals(st, price, now, bars=None):
         side = sig["side"]; entry = sig["entry"]; sl = sig["sl"]
         tp1 = sig["tp1"]; tp2 = sig["tp2"]; risk = sig["risk"]
         tp1_done = sig.get("tp1_hit", False)
+        full_close = sig.get("tp1_full_close", False)
 
-        # v11.5 — original SL hamesha bachao
         if not sig.get("sl_initial"):
             if tp1_done or sig.get("sl_moved_to_be"):
                 sig["sl_initial"] = entry - risk if side == "LONG" else entry + risk
@@ -658,7 +681,6 @@ def check_open_signals(st, price, now, bars=None):
 
         hit = None; hit_exit = None
 
-        # === INTRA-BAR CHECK ===
         if bars:
             checked_ts = sig.get("checked_until_ts", int(created_ts))
             now_ts = now.timestamp()
@@ -671,6 +693,8 @@ def check_open_signals(st, price, now, bars=None):
                 if side == "LONG":
                     if bar_up:
                         if not tp1_done and bar["h"] >= tp1:
+                            if full_close:
+                                hit = "TP1_FULL"; hit_exit = tp1; break
                             sig["tp1_hit"] = True
                             sig["tp1_hit_at"] = now.isoformat()
                             sig["sl"] = entry; sig["sl_moved_to_be"] = True
@@ -685,6 +709,8 @@ def check_open_signals(st, price, now, bars=None):
                         if bar["l"] <= sl:
                             hit = "SL"; hit_exit = sl; break
                         if not tp1_done and bar["h"] >= tp1:
+                            if full_close:
+                                hit = "TP1_FULL"; hit_exit = tp1; break
                             sig["tp1_hit"] = True
                             sig["tp1_hit_at"] = now.isoformat()
                             sig["sl"] = entry; sig["sl_moved_to_be"] = True
@@ -696,6 +722,8 @@ def check_open_signals(st, price, now, bars=None):
                 else:  # SHORT
                     if not bar_up:
                         if not tp1_done and bar["l"] <= tp1:
+                            if full_close:
+                                hit = "TP1_FULL"; hit_exit = tp1; break
                             sig["tp1_hit"] = True
                             sig["tp1_hit_at"] = now.isoformat()
                             sig["sl"] = entry; sig["sl_moved_to_be"] = True
@@ -710,6 +738,8 @@ def check_open_signals(st, price, now, bars=None):
                         if bar["h"] >= sl:
                             hit = "SL"; hit_exit = sl; break
                         if not tp1_done and bar["l"] <= tp1:
+                            if full_close:
+                                hit = "TP1_FULL"; hit_exit = tp1; break
                             sig["tp1_hit"] = True
                             sig["tp1_hit_at"] = now.isoformat()
                             sig["sl"] = entry; sig["sl_moved_to_be"] = True
@@ -720,18 +750,25 @@ def check_open_signals(st, price, now, bars=None):
                             hit = "TP2"; hit_exit = tp2; break
                 sig["checked_until_ts"] = bar["t"] + M15_BAR_SECONDS
 
-        # === SPOT FALLBACK ===
         if hit is None:
             if side == "LONG":
                 if price <= sl: hit = "SL"; hit_exit = sl
-                elif price >= tp2: hit = "TP2"; hit_exit = tp2
-                elif price >= tp1 and not tp1_done: hit = "TP1"
+                elif price >= tp2 and not full_close: hit = "TP2"; hit_exit = tp2
+                elif price >= tp1 and not tp1_done:
+                    if full_close:
+                        hit = "TP1_FULL"; hit_exit = tp1
+                    else:
+                        hit = "TP1"
             else:
                 if price >= sl: hit = "SL"; hit_exit = sl
-                elif price <= tp2: hit = "TP2"; hit_exit = tp2
-                elif price <= tp1 and not tp1_done: hit = "TP1"
+                elif price <= tp2 and not full_close: hit = "TP2"; hit_exit = tp2
+                elif price <= tp1 and not tp1_done:
+                    if full_close:
+                        hit = "TP1_FULL"; hit_exit = tp1
+                    else:
+                        hit = "TP1"
 
-        if hit in ("SL", "TP2"):
+        if hit in ("SL", "TP2", "TP1_FULL"):
             _resolve_sig(sig, hit, hit_exit, tp2, entry, sl, risk, now, age, tp1_done)
             resolved.append(sig)
         elif expired_now:
@@ -813,10 +850,14 @@ def fmt_signal(sig, notes=None):
     arrow = "🟢 BUY" if sig["side"] == "LONG" else "🔴 SELL"
     grade = sig.get("grade", "?")
     badge = {"A": "🏆 A", "B": "⚠️ B", "C": "🟡 C", "D": "⚪ D"}.get(grade, grade)
+    if sig.get("tp1_full_close"):
+        tp_lines = f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0)}R · 100% close, no runner)\n"
+    else:
+        tp_lines = (f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0)}R · 50%, SL→BE)\n"
+                    f" TP2: {sig['tp2']:.2f} ({sig.get('tp2_r',2.0)}R · rest)\n")
     body = (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]\n"
             f" SL: {sig['sl']:.2f} ({pips:.0f}p / ${sig['risk']:.2f})\n"
-            f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0)}R · 50%, SL→BE)\n"
-            f" TP2: {sig['tp2']:.2f} ({sig.get('tp2_r',2.0)}R · rest)\n"
+            f"{tp_lines}"
             f" Why: {sig['why']}\n"
             f" ATR: {sig.get('atr_used',0):.2f} · sized to {pips:.0f}p\n"
             f" Hold: {sig['hold']} · {sig['tf']}")
@@ -831,7 +872,8 @@ def fmt_prev(res):
     for s in res:
         ic = {"WIN":"🟢","LOSS":"🔴","BREAKEVEN":"🟡","EXPIRED":"⚪"}.get(s["result"],"⚪")
         arr = "BUY" if s["side"] == "LONG" else "SELL"
-        lines.append(f" {ic} {s['result']} · {arr} {s['entry']:.2f} → "
+        tag = " (TP1)" if s.get("result") == "WIN" and s.get("tp1_full_close") else ""
+        lines.append(f" {ic} {s['result']}{tag} · {arr} {s['entry']:.2f} → "
                      f"{s['exit_price']:.2f} ({s['pips']:+.0f}p) · {s['age_hours']}h")
     return "\n".join(lines)
 
@@ -893,9 +935,14 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events, 
                 tp2_in = (spot - s["tp2"]) / PIP
             be_note = " · SL→BE ✓" if s.get("tp1_hit") else ""
             lines.append(f" · {arr} @ {s['entry']:.2f} [{badge}]")
-            lines.append(f" SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{be_note}")
+            if s.get("tp1_full_close"):
+                lines.append(f" SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} (full exit){be_note}")
+            else:
+                lines.append(f" SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{be_note}")
             lines.append(f" Now {spot:.2f} → {pnl:+.0f}p")
-            if not s.get("tp1_hit"):
+            if s.get("tp1_full_close"):
+                lines.append(f" TP1 in {tp1_in:.0f}p · 🎯 full exit (no runner)")
+            elif not s.get("tp1_hit"):
                 lines.append(f" TP1 in {tp1_in:.0f}p · TP2 in {tp2_in:.0f}p")
             else:
                 lines.append(f" TP2 in {tp2_in:.0f}p · BE locked")
@@ -946,7 +993,7 @@ def send_tg(text):
 # ==================== MAIN ====================
 
 def main():
-    print("=== agent.py v11.5.1 · D1 veto + volume block + intrabar + always-on heartbeat ===")
+    print("=== agent.py v11.5.2 · TP policy · weak scalp → 1R, strong scalp → 1.2R ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
 
@@ -966,7 +1013,6 @@ def main():
         live_p = h1[-1]["c"]; live_src = f"{core_src}(close)"
     print(f"[live] {live_p:.2f} from {live_src}")
 
-    # v11.5.1 — gap check: max($8 floor, 2× H1 ATR). Allows fast moves, catches corruption.
     h1_close = h1[-1]["c"]
     ref_atr = _h1_atr_bars(h1, 14)
     ok, gap, threshold, reason = check_gap(live_p, h1_close, ref_atr)
@@ -990,7 +1036,6 @@ def main():
 
     print(f"[main] H1 RSI={hh['rsi']:.0f} · ATR={hh['atr']:.2f} "
           f"(M15 ATR={(m['atr'] if m else 0):.2f})")
-    print(f"[main] D1 close={d1r[-1]['c']:.2f} · RSI={dd['rsi']:.0f}")
     bias_line = f"bias · "
     if m: bias_line += f"M15 {m['bias']:+.2f} ({bias_label(m['bias'])}) · "
     bias_line += f"H1 {hh['bias']:+.2f} ({bias_label(hh['bias'])}) · "
@@ -1023,11 +1068,10 @@ def main():
         print(f"[tracker] {r['result']}: {r['side']} @ {r['entry']:.2f} → "
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
-    # ===== VOLUME BLOCK =====
     volume_blocked = volume_ratio is not None and volume_ratio < VOLUME_DEAD
     cands = []
     if volume_blocked:
-        print(f"[block] DEAD volume {volume_ratio:.2f}x < {VOLUME_DEAD}x — signal generation blocked")
+        print(f"[block] DEAD volume {volume_ratio:.2f}x < {VOLUME_DEAD}x")
     else:
         extreme = hh["rsi"] > 85 or hh["rsi"] < 15
         if extreme:
@@ -1065,14 +1109,16 @@ def main():
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
     c_blocked = [(n, e, s) for n, e, s, g in graded if g == "C"]
 
+    # v11.5.2 — apply TP policy before saving
     for name, emoji, sig in to_fire:
+        apply_tp_policy(sig, ctx)
+        print(f"[tp_policy] {sig['tp_policy']}")
         sid = f"{sig['side'][0]}{now.strftime('%Y%m%d%H%M%S')}"
         st["open_signals"].append({**sig, "id": sid, "created_at": now.isoformat(),
                                     "max_hours": MAX_HOURS_OPEN,
                                     "checked_until_ts": int(now.timestamp())})
     save_state(st)
 
-    # ===== BUILD MESSAGE =====
     sections = []
     if to_fire:
         head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}"
@@ -1084,7 +1130,6 @@ def main():
     if resolved:
         sections.append(fmt_prev(resolved))
 
-    # Heartbeat due?
     last_hb = st.get("last_heartbeat")
     should_hb = True
     if last_hb:
@@ -1098,7 +1143,6 @@ def main():
     if not sections and not should_hb:
         print("quiet"); return
 
-    # Always append heartbeat/status
     hb = build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
                          news_events, dxy_change, volume_ratio, now, now_pkt,
                          c_blocked=c_blocked)
