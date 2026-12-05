@@ -8,6 +8,7 @@
       "sl_initial": 3775.43612,
       "tp1": 3791.43612,
       "tp2": 3799.43612,
+      "tp1_full_close": true,
       "risk": 8.0,
       "why": "M15 2-bar bull",
       "hold": "30m-4h",
