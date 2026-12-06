@@ -1,33 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "LONG",
-      "entry": 3783.43612,
-      "sl": 3775.43612,
-      "sl_initial": 3775.43612,
-      "tp1": 3791.43612,
-      "tp2": 3799.43612,
-      "tp1_full_close": true,
-      "risk": 8.0,
-      "why": "M15 2-bar bull",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 10.253673571428603,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 85,
-      "filter_notes": [
-        "\u26a0\ufe0f Entry +0.7\u00d7ATR into move"
-      ],
-      "id": "L20261204193029",
-      "created_at": "2026-12-04T19:30:29.684512+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1796416200
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -1619,16 +1591,48 @@
       "exit_price": 3761.31775,
       "closed_at": "2026-12-04T18:15:23.709243+00:00",
       "age_hours": 0.7
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3783.43612,
+      "sl": 3775.43612,
+      "sl_initial": 3775.43612,
+      "tp1": 3791.43612,
+      "tp2": 3799.43612,
+      "tp1_full_close": true,
+      "risk": 8.0,
+      "why": "M15 2-bar bull",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 10.253673571428603,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Entry +0.7\u00d7ATR into move"
+      ],
+      "id": "L20261204193029",
+      "created_at": "2026-12-04T19:30:29.684512+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796419800,
+      "result": "WIN",
+      "pips": 80.0,
+      "exit_price": 3791.43612,
+      "closed_at": "2026-12-06T22:00:42.505927+00:00",
+      "age_hours": 50.5
     }
   ],
   "stats": {
-    "total": 52,
-    "wins": 17,
+    "total": 53,
+    "wins": 18,
     "losses": 19,
     "expired": 1,
     "breakeven": 15,
-    "total_pips": 1346.4
+    "total_pips": 1426.4
   },
-  "last_heartbeat": "2026-12-04T20:45:23.598217+00:00",
+  "last_heartbeat": "2026-12-06T22:00:42.505927+00:00",
   "last_c_warning": null
 }
