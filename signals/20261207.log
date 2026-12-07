@@ -204,3 +204,48 @@ Spot: 3771.17
 
 📊 STATS (55)
  W:19 L:20 BE:15 Exp:1 · Win 49% · +1402p
+
+
+=== 2026-12-07T03:30:27.897138+00:00 ===
+🥇 GOLD — 2026-12-07 08:30 PKT
+Spot: 3771.17
+
+🎯 INTRADAY [A]
+🟢 BUY @ 3771.17 [🏆 A · 100]
+ SL: 3759.93 (112p / $11.24)
+ TP1: 3782.40 (1.0R · 50%, SL→BE)
+ TP2: 3793.64 (2.0R · rest)
+ Why: H1 momentum (RSI 40)
+ ATR: 9.37 · sized to 112p
+ Hold: 4-24h · H1
+
+🟡 TP1 HIT — 50% Closed · SL → BE
+ ✅ 🟢 BUY @ 3771.17 → TP1 3776.17
+ Banked +25p · SL moved to BE 3771.17
+ TP2 3781.17 still live · hold 4-24h
+
+📈 RESULT(S)
+ 🟡 BREAKEVEN · BUY 3771.17 → 3771.17 (+25p) · 1.0h
+
+🔓 GOLD — Active
+⏰ 2026-12-07 08:30 PKT
+💰 Spot: 3771.17
+
+📊 Market:
+ H1 RSI: 40 · ATR: 9.37
+ Bias: M15 -1.00 (STRONG BEAR) · H1 +0.33 (BULL) · H4 +0.33 (BULL) · D1 -0.33 (BEAR)
+
+🔍 Filters:
+ News: ✅ clear (8 upcoming)
+ DXY 4h: +0.07% (USD flat)
+ Volume: 1.06x (NORMAL)
+
+🔓 OPEN (1)
+ · 🟢 BUY @ 3771.17 [🏆 A]
+ SL 3759.93 · TP1 3782.40 · TP2 3793.64
+ Now 3771.17 → +0p
+ TP1 in 112p · TP2 in 225p
+ Age 0.0h · hold 4-24h
+
+📊 STATS (56)
+ W:19 L:20 BE:16 Exp:1 · Win 49% · +1427p
