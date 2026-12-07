@@ -1,23 +1,36 @@
 #!/usr/bin/env python3
-""" agent.py v11.5.2 — D1 veto + volume block + intrabar + always-on heartbeat
-v11.5.2 fixes (this release):
-  TP.1 Weak-volume SCALP → full exit at TP1 (1R). No runner, no BE risk.
-  TP.2 Strong-volume SCALP → 50% TP1 + runner to TP2 @ 1.2R
-  TP.3 INTRADAY / REVERSAL → unchanged (50% TP1 + TP2 @ 2R)
-  TP.4 Pips accounting fixed: TP2 win uses actual tp2_r (not hardcoded 1.5R)
-v11.5.1 fixes:
-  G1. Gap check → max($8 floor, 2× H1 ATR)
-v11.5 fixes (regression harness: test_agent.py, 9/9 pass):
- 1. Intrabar replay expiry se pehle
- 2. sl_initial field
- 3. find_scalp mein D1 veto wired
- 4. Volume VERY_WEAK momentum = -50
- 5. fetch_gc_volume_ratio: incomplete last bar skip
- 6. ATR sanity floor [2.0, 60.0]
- 7. is_market_open(): Fri 21:00 UTC closed, Sun 22:00 UTC open
-v11.4 fixes (preserved):
- 1-8: volume<0.3 block, intrabar TP/SL, D1 veto, gap $8, hourly heartbeat,
-      TP1 notify, English labels, combined message """
+""" agent.py v11.5.3 — Hybrid TP + Hedge block + Staleness guard + PF/RF
+
+v11.5.3 (this release):
+  H1. H1 staleness guard — skip if last H1 bar closed >90min ago
+  H2. Abort dedup — same category alerts at most 1×/60min
+  H3. Hedge block — MAX_OPEN_SIGNALS=1, no BUY+SELL simultaneously
+  H4. Post-loss cooldown — 30min no entry after LOSS
+  H5. Circuit breaker — 3 consecutive LOSS → 2h pause
+  H6. Hybrid TP:
+        weak vol / mean-reversion / reversal → full close @ TP1 (1R)
+        strong vol + momentum/breakout → 50% TP1 + runner to TP2
+  H7. Volume sanity clamp [0.10, 5.00] — reject fake GC=F spikes
+  H8. Weak-volume momentum penalty increased (-15 → -30)
+  H9. Per-type max hold — scalp 4h, intraday 24h, reversal 8h
+  H10. PF / RF / MaxDD tracking
+
+v11.5.2 (preserved):
+  TP.1 Weak-volume SCALP → full exit at TP1
+  TP.2 Strong-volume SCALP → 50% + TP2 @1.2R
+  TP.3 INTRADAY / REVERSAL → policy override by v11.5.3 H6
+  TP.4 Pips uses actual tp2_r
+
+v11.5.1 (preserved):
+  G1. Gap check → max($8 floor, 2×H1 ATR)
+
+v11.5 (preserved):
+  Intrabar replay, sl_initial, D1 veto, VERY_WEAK penalty,
+  incomplete-bar skip, ATR floor [2,60], market hours
+
+v11.4 (preserved): volume block, intrabar TP/SL, D1 veto, gap $8,
+                   hourly heartbeat, TP1 notify, English labels
+"""
 import os, json, datetime, requests
 
 UTC = datetime.timezone.utc
@@ -45,8 +58,20 @@ VOLUME_VERY_WEAK_PENALTY = 50
 FRI_CLOSE_UTC = 21.0
 SUN_OPEN_UTC = 22.0
 
-STRONG_SCALP_TP2_R = 1.2    # v11.5.2 — strong scalp TP2
-WEAK_SCALP_FULL_TP1 = True  # v11.5.2 — weak scalp exits fully at TP1
+STRONG_SCALP_TP2_R = 1.2
+WEAK_SCALP_FULL_TP1 = True
+
+# ---- v11.5.3 constants ----
+H1_STALE_MIN = 90
+VOL_RATIO_MIN = 0.10
+VOL_RATIO_MAX = 5.00
+MAX_OPEN_SIGNALS = 1
+POST_LOSS_COOLDOWN_MIN = 30
+MAX_CONSEC_LOSSES = 3
+CIRCUIT_BREAKER_HOURS = 2
+ABORT_DEDUP_MIN = 60
+KIND_HOLD_HOURS = {"scalp": 4, "intraday": 24, "reversal": 8}
+STRONG_VOL_RATIO = 1.3
 
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
@@ -246,7 +271,12 @@ def fetch_gc_volume_ratio():
         last = closed[-1]
         avg = sum(closed[-21:-1]) / 20
         if avg <= 0: return None
-        return round(last / avg, 2)
+        ratio = last / avg
+        # v11.5.3 H7 — GC=F volume is noisy, clamp implausible ratios
+        if ratio < VOL_RATIO_MIN or ratio > VOL_RATIO_MAX:
+            print(f"[volume] ratio {ratio:.2f} outside [{VOL_RATIO_MIN},{VOL_RATIO_MAX}] — treated as None")
+            return None
+        return round(ratio, 2)
     except Exception:
         return None
 
@@ -291,7 +321,8 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
                 score -= VOLUME_VERY_WEAK_PENALTY
                 notes.append(f"🚫 Very weak volume {vr}x on momentum")
             elif vr < VOLUME_WEAK_RATIO:
-                score -= 15; notes.append(f"⚠️ Weak volume {vr}x on momentum")
+                # v11.5.3 H8 — was -15, raised to -30 to demote marginal momentum
+                score -= 30; notes.append(f"⚠️ Weak volume {vr}x on momentum")
     if score >= 80: grade = "A"
     elif score >= 60: grade = "B"
     elif score >= 40: grade = "C"
@@ -415,6 +446,19 @@ def check_gap(live_p, h1_close, ref_atr):
         f"gap ${gap:.2f} > ${threshold:.2f} (H1 ATR ${ref_atr:.2f})"
 
 
+def check_h1_staleness(h1, now_utc):
+    """v11.5.3 H1 — assume H1 bars are hourly; last closed bar should have
+    closed within ~60min. If >H1_STALE_MIN, feed is stale."""
+    if not h1: return False, "no H1 bars"
+    last_start_ts = h1[-1]["t"]
+    last_close_ts = last_start_ts + 3600
+    age_min = (now_utc.timestamp() - last_close_ts) / 60.0
+    if age_min > H1_STALE_MIN:
+        bar_dt = datetime.datetime.fromtimestamp(last_start_ts, UTC)
+        return False, f"H1 stale — last bar {bar_dt.strftime('%Y-%m-%d %H:%M')} UTC closed {age_min:.0f}min ago (>{H1_STALE_MIN}min)"
+    return True, f"H1 fresh ({age_min:.0f}min since close)"
+
+
 def state(rows, label):
     if len(rows) < 60: return None
     closes = [r["c"] for r in rows]
@@ -470,18 +514,36 @@ def build(kind, tf, side, why, ref_atr=None):
             "tp1_r": cfg["tp1_r"], "tp2_r": cfg["tp2_r"]}
 
 
+def _is_mean_reversion(sig):
+    w = (sig.get("why") or "").lower()
+    return any(k in w for k in ("oversold", "overbought", "exhausted",
+                                "pullback", "reject", "mean"))
+
+
 def apply_tp_policy(sig, ctx):
-    """v11.5.2 — TP policy depending on setup quality.
-    - Weak-volume SCALP → full exit at TP1 (1R)
-    - Strong-volume SCALP → 50% TP1 + runner to TP2 @ 1.2R
-    - INTRADAY / REVERSAL → unchanged (50% TP1 + TP2 @ 2R)
+    """v11.5.3 H6 — Hybrid TP policy.
+
+    Full close @ TP1 (safer, no giveback):
+      - any scalp without strong volume
+      - any mean-reversion setup (oversold/overbought/pullback/exhausted)
+      - any reversal
+      - weak volume anywhere
+
+    Runner mode (50% TP1 + TP2):
+      - strong volume (>=1.3x) AND momentum/breakout (not mean-reversion)
     """
     vol = ctx.get("volume_ratio")
     kind = sig["kind"]
+    mr = _is_mean_reversion(sig)
     weak_vol = (vol is None) or (vol < VOLUME_WEAK_RATIO)
-    if kind == "scalp" and weak_vol and WEAK_SCALP_FULL_TP1:
+    strong_vol = (vol is not None) and (vol >= STRONG_VOL_RATIO)
+
+    run_worthy = strong_vol and not mr
+
+    if kind == "reversal" or mr or weak_vol:
         sig["tp1_full_close"] = True
-        sig["tp_policy"] = f"weak scalp ({vol}x) → full exit at TP1 (1R)"
+        tag = "reversal" if kind == "reversal" else ("mean-reversion" if mr else f"weak vol {vol}x")
+        sig["tp_policy"] = f"{kind} ({tag}) → full exit @ TP1 (1R, no runner)"
     elif kind == "scalp":
         risk = sig["risk"]
         if sig["side"] == "LONG":
@@ -490,10 +552,11 @@ def apply_tp_policy(sig, ctx):
             sig["tp2"] = round(sig["entry"] - risk * STRONG_SCALP_TP2_R, 2)
         sig["tp2_r"] = STRONG_SCALP_TP2_R
         sig["tp1_full_close"] = False
-        sig["tp_policy"] = f"strong scalp ({vol}x) → 50% TP1 + 50% TP2 @ {STRONG_SCALP_TP2_R}R"
-    else:
+        sig["tp_policy"] = f"scalp strong-vol ({vol}x) → 50% TP1 + 50% TP2 @ {STRONG_SCALP_TP2_R}R"
+    else:  # intraday with strong volume + non-MR
+        sig["tp2_r"] = 2.0
         sig["tp1_full_close"] = False
-        sig["tp_policy"] = f"{kind} → 50% TP1 + 50% TP2 @ {sig['tp2_r']}R"
+        sig["tp_policy"] = f"intraday strong-vol ({vol}x) → 50% TP1 + 50% TP2 @ 2.0R"
     return sig
 
 
@@ -604,7 +667,8 @@ def load_state():
     st = {"open_signals": [], "history": [],
           "stats": {"total": 0, "wins": 0, "losses": 0,
                     "expired": 0, "breakeven": 0, "total_pips": 0},
-          "last_heartbeat": None, "last_c_warning": None}
+          "last_heartbeat": None, "last_c_warning": None,
+          "last_abort": None}
     if not os.path.exists(STATE_FILE): return st
     try: loaded = json.load(open(STATE_FILE))
     except Exception: return st
@@ -617,12 +681,80 @@ def load_state():
         except Exception: st["stats"][k] = 0
     st["last_heartbeat"] = loaded.get("last_heartbeat")
     st["last_c_warning"] = loaded.get("last_c_warning")
+    st["last_abort"] = loaded.get("last_abort")
     return st
 
 
 def save_state(st):
     try: json.dump(st, open(STATE_FILE, "w"), indent=2, default=str)
     except Exception as e: print(f"[state] {e}")
+
+
+def should_notify_abort(st, category, now):
+    """v11.5.3 H2 — suppress duplicate aborts by category (1×/ABORT_DEDUP_MIN)."""
+    last = st.get("last_abort") or {}
+    if last.get("key") == category:
+        try:
+            lt = datetime.datetime.fromisoformat(last["ts"])
+            if lt.tzinfo is None: lt = lt.replace(tzinfo=UTC)
+            if (now - lt).total_seconds() < ABORT_DEDUP_MIN * 60:
+                return False
+        except Exception:
+            pass
+    st["last_abort"] = {"key": category, "ts": now.isoformat()}
+    return True
+
+
+def compute_perf(st):
+    """v11.5.3 H10 — Profit Factor / Recovery Factor / Max Drawdown (pips-based)."""
+    hist = st.get("history") or []
+    gp = 0.0; gl = 0.0
+    cum = 0.0; peak = 0.0; max_dd = 0.0
+    for h in hist:
+        pips = h.get("pips", 0) or 0
+        if pips > 0: gp += pips
+        elif pips < 0: gl += abs(pips)
+        cum += pips
+        if cum > peak: peak = cum
+        dd = peak - cum
+        if dd > max_dd: max_dd = dd
+    pf = (gp / gl) if gl > 0 else (gp if gp > 0 else 0.0)
+    rf = (cum / max_dd) if max_dd > 0 else 0.0
+    return {"pf": pf, "rf": rf, "max_dd": max_dd, "net": cum}
+
+
+def recent_loss_cooldown(st, now):
+    """v11.5.3 H4 — block new entries for POST_LOSS_COOLDOWN_MIN after a LOSS."""
+    if not st.get("history"): return None
+    for h in reversed(st["history"]):
+        if h.get("result") == "LOSS":
+            try:
+                ct = datetime.datetime.fromisoformat(h["closed_at"])
+                if ct.tzinfo is None: ct = ct.replace(tzinfo=UTC)
+                mins = (now - ct).total_seconds() / 60.0
+                if mins < POST_LOSS_COOLDOWN_MIN:
+                    return f"post-loss cooldown {mins:.0f}min/{POST_LOSS_COOLDOWN_MIN}min"
+            except Exception:
+                pass
+            return None
+    return None
+
+
+def circuit_breaker(st, now):
+    """v11.5.3 H5 — pause after MAX_CONSEC_LOSSES consecutive LOSS."""
+    hist = st.get("history") or []
+    if len(hist) < MAX_CONSEC_LOSSES: return None
+    last_n = hist[-MAX_CONSEC_LOSSES:]
+    if not all(h.get("result") == "LOSS" for h in last_n): return None
+    try:
+        ct = datetime.datetime.fromisoformat(last_n[-1]["closed_at"])
+        if ct.tzinfo is None: ct = ct.replace(tzinfo=UTC)
+        age_h = (now - ct).total_seconds() / 3600.0
+        if age_h < CIRCUIT_BREAKER_HOURS:
+            return f"circuit breaker — {MAX_CONSEC_LOSSES} consecutive LOSS ({age_h:.1f}h ago)"
+    except Exception:
+        pass
+    return None
 
 
 def _resolve_sig(sig, hit, exit_p, tp2, entry, sl, risk, now, age, tp1_done):
@@ -636,7 +768,6 @@ def _resolve_sig(sig, hit, exit_p, tp2, entry, sl, risk, now, age, tp1_done):
                         "pips": round(-risk / PIP, 1),
                         "exit_price": sl})
     elif hit == "TP2":
-        # v11.5.2 — use actual tp2_r (was hardcoded 1.5R)
         tp2_r = sig.get("tp2_r", 2.0)
         pips_r = 0.5 + 0.5 * tp2_r
         sig.update({"result": "WIN",
@@ -803,15 +934,29 @@ def check_open_signals(st, price, now, bars=None):
 
 
 def filter_cooldown(cands, st):
+    """v11.5.3 H3 — hedge block + MAX_OPEN_SIGNALS enforced + cooldown."""
     now = datetime.datetime.now(UTC)
+
+    if len(st["open_signals"]) >= MAX_OPEN_SIGNALS:
+        print(f"[filter] blocked — {len(st['open_signals'])} open >= MAX {MAX_OPEN_SIGNALS}")
+        return []
+
     out = []; seen = set()
     open_sides = set(s["side"] for s in st["open_signals"])
+
     for name, emoji, sig in cands:
         k = (sig["side"], round(sig["entry"], 1))
         if k in seen: continue
+
+        # v11.5.3 H3 — same-side block (existing position)
         if sig["side"] in open_sides:
-            print(f"[filter] blocked {sig['side']} — existing open")
+            print(f"[filter] blocked {sig['side']} — same-side open")
             continue
+        # v11.5.3 H3 — opposite-side block (NO hedging)
+        if open_sides and sig["side"] not in open_sides:
+            print(f"[filter] blocked {sig['side']} — opposite {list(open_sides)} open (no hedge)")
+            continue
+
         blocked = False
         for s in st["open_signals"]:
             if s["side"] != sig["side"]: continue
@@ -820,14 +965,18 @@ def filter_cooldown(cands, st):
                 if t.tzinfo is None: t = t.replace(tzinfo=UTC)
                 if (now - t).total_seconds() / 3600 < COOLDOWN_HOURS:
                     blocked = True; break
-            except Exception: pass
+            except Exception:
+                pass
         if blocked: continue
+
         seen.add(k); out.append((name, emoji, sig))
+
     before = len(out)
     out = [c for c in out if c[2]["risk"] / PIP <= MAX_SL_PIPS]
     if len(out) < before:
         print(f"[filter] SL cap rejected {before - len(out)}")
     if not out: return []
+
     sides = set(c[2]["side"] for c in out)
     if len(sides) > 1:
         def sc(c):
@@ -840,6 +989,7 @@ def filter_cooldown(cands, st):
         best = max(out, key=sc)
         print(f"[filter] contradictory → {best[2]['side']}")
         return [best]
+
     return out[:1]
 
 
@@ -883,9 +1033,14 @@ def fmt_stats(st):
     if s["total"] == 0: return ""
     dec = s["wins"] + s["losses"]
     wr = (s["wins"] / dec * 100) if dec > 0 else 0
-    return (f"📊 STATS ({s['total']})\n"
-            f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
-            f"Win {wr:.0f}% · {s['total_pips']:+.0f}p")
+    perf = compute_perf(st)
+    lines = [
+        f"📊 STATS ({s['total']})",
+        f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
+        f"Win {wr:.0f}% · {s['total_pips']:+.0f}p",
+        f" PF:{perf['pf']:.2f} · RF:{perf['rf']:.2f} · MaxDD:{perf['max_dd']:.0f}p",
+    ]
+    return "\n".join(lines)
 
 
 def fmt_tp1_event(t):
@@ -951,7 +1106,8 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events, 
                 if cr.tzinfo is None: cr = cr.replace(tzinfo=UTC)
                 age_h = (now - cr).total_seconds() / 3600.0
                 lines.append(f" Age {age_h:.1f}h · hold {s.get('hold','?')}")
-            except Exception: pass
+            except Exception:
+                pass
     else:
         lines.append("🔓 OPEN: 0")
     if c_blocked:
@@ -980,7 +1136,8 @@ def send_tg(text):
         fn = f"signals/{datetime.datetime.now(UTC).strftime('%Y%m%d')}.log"
         with open(fn, "a") as f:
             f.write(f"\n\n=== {datetime.datetime.now(UTC).isoformat()} ===\n{text}\n")
-    except Exception: pass
+    except Exception:
+        pass
     if not tk: return
     try:
         r = requests.post(f"https://api.telegram.org/bot{os.environ[tk]}/sendMessage",
@@ -993,7 +1150,7 @@ def send_tg(text):
 # ==================== MAIN ====================
 
 def main():
-    print("=== agent.py v11.5.2 · TP policy · weak scalp → 1R, strong scalp → 1.2R ===")
+    print("=== agent.py v11.5.3 · Hybrid TP · Hedge block · Staleness guard · PF/RF ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
 
@@ -1003,10 +1160,28 @@ def main():
     print(f"[env] TD={'✓' if os.environ.get('TWELVEDATA_KEY') else '❌'} · "
           f"TG={'✓' if os.environ.get('TELEGRAM_TOKEN') else '❌'}")
 
+    st = load_state()
+
     h1, h4, d1r, core_src = derive_core_tfs()
     if not h1 or not h4 or not d1r or len(h1) < 100 or len(d1r) < 10:
-        msg = "🚨 GOLD ABORT\nCore TFs failed."
-        print(msg); send_tg(msg); return
+        key = "core_fail"
+        if should_notify_abort(st, key, now):
+            msg = "🚨 GOLD ABORT\nCore TFs failed."
+            print(msg); send_tg(msg); save_state(st)
+        else:
+            print("[stale] core_fail suppressed"); save_state(st)
+        return
+
+    # v11.5.3 H1 — H1 staleness guard (BEFORE gap check)
+    fresh, stale_msg = check_h1_staleness(h1, now)
+    if not fresh:
+        if should_notify_abort(st, "h1_stale", now):
+            msg = f"⏸ GOLD — data stale\n{stale_msg}\nSkipping this cycle (no signal possible)."
+            print(f"[stale] {stale_msg}"); send_tg(msg)
+        else:
+            print(f"[stale] {stale_msg} — notify suppressed")
+        save_state(st); return
+    print(f"[stale] {stale_msg}")
 
     live_p, live_src = get_live_quote()
     if live_p is None:
@@ -1017,8 +1192,12 @@ def main():
     ref_atr = _h1_atr_bars(h1, 14)
     ok, gap, threshold, reason = check_gap(live_p, h1_close, ref_atr)
     if not ok:
-        msg = f"⚠️ ABORT — {reason}\nLive {live_p:.2f} vs H1 {h1_close:.2f}"
-        print(msg); send_tg(msg); return
+        if should_notify_abort(st, "gap", now):
+            msg = f"⚠️ ABORT — {reason}\nLive {live_p:.2f} vs H1 {h1_close:.2f}"
+            print(msg); send_tg(msg)
+        else:
+            print(f"[gap] {reason} — notify suppressed")
+        save_state(st); return
     print(f"[data] CLEAN · gap=${gap:.2f} (threshold ${threshold:.2f}, H1 ATR ${ref_atr:.2f})")
 
     m15, m15_src = derive_m15()
@@ -1026,8 +1205,12 @@ def main():
     S = {"m15": state(m15, "M15") if m15 else None,
          "h1": state(h1, "H1"), "h4": state(h4, "H4"), "d1": state(d1r, "D1")}
     if not (S["h1"] and S["h4"] and S["d1"]):
-        msg = "🚨 GOLD ABORT\nState failed."
-        print(msg); send_tg(msg); return
+        if should_notify_abort(st, "state_fail", now):
+            msg = "🚨 GOLD ABORT\nState failed."
+            print(msg); send_tg(msg)
+        else:
+            print("[stale] state_fail suppressed")
+        save_state(st); return
 
     m = S["m15"]; hh = S["h1"]; h4s = S["h4"]; dd = S["d1"]
     for tf in (m, hh, h4s, dd):
@@ -1054,7 +1237,6 @@ def main():
     print(f"[filters] DXY 4h: {dxy_label(dxy_change)}")
     print(f"[filters] Volume: {volume_label(volume_ratio)}")
 
-    st = load_state()
     open_by_side = {}
     for s in st["open_signals"]:
         open_by_side[s["side"]] = open_by_side.get(s["side"], 0) + 1
@@ -1068,9 +1250,13 @@ def main():
         print(f"[tracker] {r['result']}: {r['side']} @ {r['entry']:.2f} → "
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
+    # v11.5.3 H4/H5 — safety gates before scanning new signals
+    gate_reason = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
     volume_blocked = volume_ratio is not None and volume_ratio < VOLUME_DEAD
     cands = []
-    if volume_blocked:
+    if gate_reason:
+        print(f"[gate] {gate_reason} — no new signals this cycle")
+    elif volume_blocked:
         print(f"[block] DEAD volume {volume_ratio:.2f}x < {VOLUME_DEAD}x")
     else:
         extreme = hh["rsi"] > 85 or hh["rsi"] < 15
@@ -1109,14 +1295,15 @@ def main():
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
     c_blocked = [(n, e, s) for n, e, s, g in graded if g == "C"]
 
-    # v11.5.2 — apply TP policy before saving
     for name, emoji, sig in to_fire:
         apply_tp_policy(sig, ctx)
         print(f"[tp_policy] {sig['tp_policy']}")
         sid = f"{sig['side'][0]}{now.strftime('%Y%m%d%H%M%S')}"
-        st["open_signals"].append({**sig, "id": sid, "created_at": now.isoformat(),
-                                    "max_hours": MAX_HOURS_OPEN,
-                                    "checked_until_ts": int(now.timestamp())})
+        st["open_signals"].append({
+            **sig, "id": sid, "created_at": now.isoformat(),
+            "max_hours": KIND_HOLD_HOURS.get(sig["kind"], MAX_HOURS_OPEN),
+            "checked_until_ts": int(now.timestamp()),
+        })
     save_state(st)
 
     sections = []
@@ -1138,7 +1325,8 @@ def main():
             if lt.tzinfo is None: lt = lt.replace(tzinfo=UTC)
             if (now - lt).total_seconds() < HEARTBEAT_HOURS * 3600:
                 should_hb = False
-        except Exception: pass
+        except Exception:
+            pass
 
     if not sections and not should_hb:
         print("quiet"); return
