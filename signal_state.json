@@ -3,35 +3,37 @@
     {
       "kind": "scalp",
       "side": "LONG",
-      "entry": 3781.43316,
-      "sl": 3773.43316,
-      "sl_initial": 3773.43316,
-      "tp1": 3789.43316,
-      "tp2": 3797.43316,
+      "entry": 3792.18809,
+      "sl": 3784.18809,
+      "sl_initial": 3784.18809,
+      "tp1": 3800.18809,
+      "tp2": 3808.18809,
       "risk": 8.0,
-      "why": "M15 2-bar bull",
+      "why": "M15 breakout > 3784.59",
       "hold": "30m-4h",
       "tf": "M15",
       "sl_pips": 80.0,
-      "atr_used": 6.671078571428585,
+      "atr_used": 4.667973571428547,
       "tp1_r": 1.0,
       "tp2_r": 2.0,
       "grade": "A",
-      "score": 100,
-      "filter_notes": [],
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Entry +0.7\u00d7ATR into move"
+      ],
       "tp1_full_close": true,
-      "tp_policy": "scalp (weak vol 0.57x) \u2192 full exit @ TP1 (1R, no runner)",
-      "id": "L20261207210038",
-      "created_at": "2026-12-07T21:00:38.621448+00:00",
+      "tp_policy": "scalp (weak vol Nonex) \u2192 full exit @ TP1 (1R, no runner)",
+      "id": "L20261207231524",
+      "created_at": "2026-12-07T23:15:24.614276+00:00",
       "max_hours": 4,
-      "checked_until_ts": 1796684400,
+      "checked_until_ts": 1796685324,
       "bias_snapshot": {
-        "m15": 0.3333333333333333,
+        "m15": 1.0,
         "h1": 0.3333333333333333,
         "h4": 1.0,
         "d1": -0.3333333333333333
       },
-      "volume_at_entry": 0.57
+      "volume_at_entry": null
     }
   ],
   "history": [
@@ -2122,17 +2124,55 @@
       "exit_price": 3764.76767,
       "closed_at": "2026-12-07T18:45:22.723084+00:00",
       "age_hours": 1.0
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3781.43316,
+      "sl": 3773.43316,
+      "sl_initial": 3773.43316,
+      "tp1": 3789.43316,
+      "tp2": 3797.43316,
+      "risk": 8.0,
+      "why": "M15 2-bar bull",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 6.671078571428585,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "tp1_full_close": true,
+      "tp_policy": "scalp (weak vol 0.57x) \u2192 full exit @ TP1 (1R, no runner)",
+      "id": "L20261207210038",
+      "created_at": "2026-12-07T21:00:38.621448+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796684400,
+      "bias_snapshot": {
+        "m15": 0.3333333333333333,
+        "h1": 0.3333333333333333,
+        "h4": 1.0,
+        "d1": -0.3333333333333333
+      },
+      "volume_at_entry": 0.57,
+      "result": "WIN",
+      "pips": 80.0,
+      "exit_price": 3789.43316,
+      "closed_at": "2026-12-07T23:15:24.614276+00:00",
+      "age_hours": 2.2
     }
   ],
   "stats": {
-    "total": 66,
-    "wins": 21,
+    "total": 67,
+    "wins": 22,
     "losses": 27,
     "expired": 1,
     "breakeven": 17,
-    "total_pips": 994.3
+    "total_pips": 1074.3
   },
-  "last_heartbeat": "2026-12-07T22:15:22.963575+00:00",
+  "last_heartbeat": "2026-12-07T23:15:24.614276+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
