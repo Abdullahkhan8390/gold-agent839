@@ -1,39 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "LONG",
-      "entry": 3783.43612,
-      "sl": 3775.43612,
-      "sl_initial": 3775.43612,
-      "tp1": 3791.43612,
-      "tp2": 3793.04,
-      "risk": 8.0,
-      "why": "M15 momentum (RSI 59)",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 10.779396428571447,
-      "tp1_r": 1.0,
-      "tp2_r": 1.2,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [],
-      "tp1_full_close": false,
-      "tp_policy": "scalp strong-vol (1.93x) \u2192 50% TP1 + 50% TP2 @ 1.2R",
-      "id": "L20261207150042",
-      "created_at": "2026-12-07T15:00:42.215727+00:00",
-      "max_hours": 4,
-      "checked_until_ts": 1796655642,
-      "bias_snapshot": {
-        "m15": 0.3333333333333333,
-        "h1": 0.3333333333333333,
-        "h4": 1.0,
-        "d1": -0.3333333333333333
-      },
-      "volume_at_entry": 1.93
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -2005,17 +1971,55 @@
       "exit_price": 3766.69198,
       "closed_at": "2026-12-07T14:00:42.388425+00:00",
       "age_hours": 0.5
+    },
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3783.43612,
+      "sl": 3775.43612,
+      "sl_initial": 3775.43612,
+      "tp1": 3791.43612,
+      "tp2": 3793.04,
+      "risk": 8.0,
+      "why": "M15 momentum (RSI 59)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 10.779396428571447,
+      "tp1_r": 1.0,
+      "tp2_r": 1.2,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "tp1_full_close": false,
+      "tp_policy": "scalp strong-vol (1.93x) \u2192 50% TP1 + 50% TP2 @ 1.2R",
+      "id": "L20261207150042",
+      "created_at": "2026-12-07T15:00:42.215727+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796655642,
+      "bias_snapshot": {
+        "m15": 0.3333333333333333,
+        "h1": 0.3333333333333333,
+        "h4": 1.0,
+        "d1": -0.3333333333333333
+      },
+      "volume_at_entry": 1.93,
+      "result": "LOSS",
+      "pips": -80.0,
+      "exit_price": 3775.43612,
+      "closed_at": "2026-12-07T15:30:29.571793+00:00",
+      "age_hours": 0.5
     }
   ],
   "stats": {
-    "total": 63,
+    "total": 64,
     "wins": 21,
-    "losses": 25,
+    "losses": 26,
     "expired": 1,
     "breakeven": 16,
-    "total_pips": 1154.3
+    "total_pips": 1074.3
   },
-  "last_heartbeat": "2026-12-07T15:00:42.215727+00:00",
+  "last_heartbeat": "2026-12-07T15:30:29.571793+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
