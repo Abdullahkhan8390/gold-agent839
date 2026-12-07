@@ -1,5 +1,39 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3756.29179,
+      "sl": 3748.29179,
+      "sl_initial": 3748.29179,
+      "tp1": 3764.29179,
+      "tp2": 3772.29179,
+      "risk": 8.0,
+      "why": "M15 oversold (RSI 22)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 8.17775857142861,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "tp1_full_close": true,
+      "tp_policy": "scalp (mean-reversion) \u2192 full exit @ TP1 (1R, no runner)",
+      "id": "L20261207123046",
+      "created_at": "2026-12-07T12:30:46.610937+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796646646,
+      "bias_snapshot": {
+        "m15": -1.0,
+        "h1": 0.3333333333333333,
+        "h4": -0.3333333333333333,
+        "d1": -0.3333333333333333
+      },
+      "volume_at_entry": 0.76
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -1903,7 +1937,7 @@
     "breakeven": 16,
     "total_pips": 1154.3
   },
-  "last_heartbeat": "2026-12-07T12:00:44.566950+00:00",
+  "last_heartbeat": "2026-12-07T12:30:46.610937+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
