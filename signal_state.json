@@ -27,7 +27,7 @@
       "id": "S20261207021522",
       "created_at": "2026-12-07T02:15:22.557727+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796609722
+      "checked_until_ts": 1796611500
     },
     {
       "kind": "intraday",
