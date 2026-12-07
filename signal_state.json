@@ -2,37 +2,6 @@
   "open_signals": [
     {
       "kind": "intraday",
-      "side": "LONG",
-      "entry": 3765.91097,
-      "sl": 3765.91097,
-      "sl_initial": 3760.91097,
-      "tp1": 3770.91097,
-      "tp2": 3775.91097,
-      "risk": 5.0,
-      "why": "H1 oversold (RSI 31)",
-      "hold": "4-24h",
-      "tf": "H1",
-      "sl_pips": 50.0,
-      "atr_used": 8.309053571428551,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 85,
-      "filter_notes": [
-        "\u26a0\ufe0f Entry +0.5\u00d7ATR into move"
-      ],
-      "tp1_full_close": false,
-      "tp_policy": "intraday \u2192 50% TP1 + 50% TP2 @ 2.0R",
-      "id": "L20261207020032",
-      "created_at": "2026-12-07T02:00:32.603000+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1796608832,
-      "tp1_hit": true,
-      "tp1_hit_at": "2026-12-07T02:15:22.557727+00:00",
-      "sl_moved_to_be": true
-    },
-    {
-      "kind": "intraday",
       "side": "SHORT",
       "entry": 3771.30789,
       "sl": 3781.2787542857145,
@@ -59,6 +28,34 @@
       "created_at": "2026-12-07T02:15:22.557727+00:00",
       "max_hours": 24,
       "checked_until_ts": 1796609722
+    },
+    {
+      "kind": "intraday",
+      "side": "LONG",
+      "entry": 3771.16567,
+      "sl": 3766.16567,
+      "sl_initial": 3766.16567,
+      "tp1": 3776.16567,
+      "tp2": 3781.16567,
+      "risk": 5.0,
+      "why": "H1 oversold (RSI 31)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 50.0,
+      "atr_used": 8.309053571428551,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "B",
+      "score": 70,
+      "filter_notes": [
+        "\u26a0\ufe0f Late entry +1.2\u00d7ATR past H1"
+      ],
+      "tp1_full_close": false,
+      "tp_policy": "intraday \u2192 50% TP1 + 50% TP2 @ 2.0R",
+      "id": "L20261207023029",
+      "created_at": "2026-12-07T02:30:29.900759+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796610629
     }
   ],
   "history": [
@@ -1684,16 +1681,52 @@
       "exit_price": 3791.43612,
       "closed_at": "2026-12-06T22:00:42.505927+00:00",
       "age_hours": 50.5
+    },
+    {
+      "kind": "intraday",
+      "side": "LONG",
+      "entry": 3765.91097,
+      "sl": 3765.91097,
+      "sl_initial": 3760.91097,
+      "tp1": 3770.91097,
+      "tp2": 3775.91097,
+      "risk": 5.0,
+      "why": "H1 oversold (RSI 31)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 50.0,
+      "atr_used": 8.309053571428551,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Entry +0.5\u00d7ATR into move"
+      ],
+      "tp1_full_close": false,
+      "tp_policy": "intraday \u2192 50% TP1 + 50% TP2 @ 2.0R",
+      "id": "L20261207020032",
+      "created_at": "2026-12-07T02:00:32.603000+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796608832,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-07T02:15:22.557727+00:00",
+      "sl_moved_to_be": true,
+      "result": "WIN",
+      "pips": 75.0,
+      "exit_price": 3775.91097,
+      "closed_at": "2026-12-07T02:30:29.900759+00:00",
+      "age_hours": 0.5
     }
   ],
   "stats": {
-    "total": 53,
-    "wins": 18,
+    "total": 54,
+    "wins": 19,
     "losses": 19,
     "expired": 1,
     "breakeven": 15,
-    "total_pips": 1426.4
+    "total_pips": 1501.4
   },
-  "last_heartbeat": "2026-12-07T02:15:22.557727+00:00",
+  "last_heartbeat": "2026-12-07T02:30:29.900759+00:00",
   "last_c_warning": null
 }
