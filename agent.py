@@ -1295,7 +1295,7 @@ def main():
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
     c_blocked = [(n, e, s) for n, e, s, g in graded if g == "C"]
 
-    for name, emoji, sig in to_fire:
+        for name, emoji, sig in to_fire:
         apply_tp_policy(sig, ctx)
         print(f"[tp_policy] {sig['tp_policy']}")
         sid = f"{sig['side'][0]}{now.strftime('%Y%m%d%H%M%S')}"
@@ -1303,7 +1303,13 @@ def main():
             **sig, "id": sid, "created_at": now.isoformat(),
             "max_hours": KIND_HOLD_HOURS.get(sig["kind"], MAX_HOURS_OPEN),
             "checked_until_ts": int(now.timestamp()),
+            "bias_snapshot": {
+                "m15": m["bias"] if m else None,
+                "h1": hh["bias"], "h4": h4s["bias"], "d1": dd["bias"],
+            },
+            "volume_at_entry": volume_ratio,
         })
+
     save_state(st)
 
     sections = []
