@@ -1,5 +1,39 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3758.26819,
+      "sl": 3766.26819,
+      "sl_initial": 3766.26819,
+      "tp1": 3750.26819,
+      "tp2": 3748.67,
+      "risk": 8.0,
+      "why": "M15 momentum (RSI 51)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 11.478097142857157,
+      "tp1_r": 1.0,
+      "tp2_r": 1.2,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "tp1_full_close": false,
+      "tp_policy": "scalp strong-vol (2.23x) \u2192 50% TP1 + 50% TP2 @ 1.2R",
+      "id": "S20261207160039",
+      "created_at": "2026-12-07T16:00:39.041436+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796659239,
+      "bias_snapshot": {
+        "m15": -1.0,
+        "h1": -0.3333333333333333,
+        "h4": -0.3333333333333333,
+        "d1": -0.3333333333333333
+      },
+      "volume_at_entry": 2.23
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -2019,7 +2053,7 @@
     "breakeven": 16,
     "total_pips": 1074.3
   },
-  "last_heartbeat": "2026-12-07T15:30:29.571793+00:00",
+  "last_heartbeat": "2026-12-07T16:00:39.041436+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
