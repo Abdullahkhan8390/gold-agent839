@@ -1307,8 +1307,7 @@ def main():
                 "m15": m["bias"] if m else None,
                 "h1": hh["bias"], "h4": h4s["bias"], "d1": dd["bias"],
             },
-            "volume_at_entry": volume_ratio,
-        })
+            "volume_at_entry": volume_ratio, })
 
     save_state(st)
 
