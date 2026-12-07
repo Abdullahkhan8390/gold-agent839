@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-""" agent.py v11.5.3 — Hybrid TP + Hedge block + Staleness guard + PF/RF
+""" agent.py v11.5.3 — Hybrid TP + Hedge block + Staleness guard + PF/RF + Bias snapshot
 
 v11.5.3 (this release):
   H1. H1 staleness guard — skip if last H1 bar closed >90min ago
@@ -14,6 +14,7 @@ v11.5.3 (this release):
   H8. Weak-volume momentum penalty increased (-15 → -30)
   H9. Per-type max hold — scalp 4h, intraday 24h, reversal 8h
   H10. PF / RF / MaxDD tracking
+  H11. Bias snapshot on entry (data-only, for 7-day analysis)
 
 v11.5.2 (preserved):
   TP.1 Weak-volume SCALP → full exit at TP1
@@ -537,8 +538,6 @@ def apply_tp_policy(sig, ctx):
     mr = _is_mean_reversion(sig)
     weak_vol = (vol is None) or (vol < VOLUME_WEAK_RATIO)
     strong_vol = (vol is not None) and (vol >= STRONG_VOL_RATIO)
-
-    run_worthy = strong_vol and not mr
 
     if kind == "reversal" or mr or weak_vol:
         sig["tp1_full_close"] = True
@@ -1150,7 +1149,7 @@ def send_tg(text):
 # ==================== MAIN ====================
 
 def main():
-    print("=== agent.py v11.5.3 · Hybrid TP · Hedge block · Staleness guard · PF/RF ===")
+    print("=== agent.py v11.5.3 · Hybrid TP · Hedge block · Staleness guard · PF/RF · Bias snapshot ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
 
@@ -1295,7 +1294,8 @@ def main():
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
     c_blocked = [(n, e, s) for n, e, s, g in graded if g == "C"]
 
-        for name, emoji, sig in to_fire:
+    # v11.5.3 H11 — bias snapshot on entry (data-only)
+    for name, emoji, sig in to_fire:
         apply_tp_policy(sig, ctx)
         print(f"[tp_policy] {sig['tp_policy']}")
         sid = f"{sig['side'][0]}{now.strftime('%Y%m%d%H%M%S')}"
@@ -1307,7 +1307,8 @@ def main():
                 "m15": m["bias"] if m else None,
                 "h1": hh["bias"], "h4": h4s["bias"], "d1": dd["bias"],
             },
-            "volume_at_entry": volume_ratio, })
+            "volume_at_entry": volume_ratio,
+        })
 
     save_state(st)
 
