@@ -3,38 +3,37 @@
     {
       "kind": "intraday",
       "side": "LONG",
-      "entry": 3777.57631,
-      "sl": 3765.57631,
-      "sl_initial": 3765.57631,
-      "tp1": 3789.57631,
-      "tp2": 3801.57631,
+      "entry": 3777.43361,
+      "sl": 3765.43361,
+      "sl_initial": 3765.43361,
+      "tp1": 3789.43361,
+      "tp2": 3801.43361,
       "risk": 12.0,
-      "why": "H1 momentum (RSI 59)",
+      "why": "H1 pullback EMA20",
       "hold": "4-24h",
       "tf": "H1",
       "sl_pips": 120.0,
-      "atr_used": 17.507217857142873,
+      "atr_used": 17.51144428571427,
       "tp1_r": 1.0,
       "tp2_r": 2.0,
-      "grade": "B",
-      "score": 70,
+      "grade": "A",
+      "score": 100,
       "filter_notes": [
-        "\u2705 Pullback entry (-0.4\u00d7ATR)",
-        "\u26a0\ufe0f Weak volume 0.53x on momentum"
+        "\u2705 Pullback entry (-0.5\u00d7ATR)"
       ],
       "tp1_full_close": true,
-      "tp_policy": "intraday (weak vol 0.53x) \u2192 full exit @ TP1 (1R, no runner)",
-      "id": "L20261208024535",
-      "created_at": "2026-12-08T02:45:35.251040+00:00",
+      "tp_policy": "intraday (mean-reversion) \u2192 full exit @ TP1 (1R, no runner)",
+      "id": "L20261208041526",
+      "created_at": "2026-12-08T04:15:26.057042+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1796701500,
+      "checked_until_ts": 1796703326,
       "bias_snapshot": {
-        "m15": 1.0,
-        "h1": 0.3333333333333333,
+        "m15": 0.3333333333333333,
+        "h1": 1.0,
         "h4": 1.0,
         "d1": -0.3333333333333333
       },
-      "volume_at_entry": 0.53
+      "volume_at_entry": null
     }
   ],
   "history": [
@@ -2243,17 +2242,58 @@
       "exit_price": 3782.01215,
       "closed_at": "2026-12-08T02:00:37.897216+00:00",
       "age_hours": 0.5
+    },
+    {
+      "kind": "intraday",
+      "side": "LONG",
+      "entry": 3777.57631,
+      "sl": 3765.57631,
+      "sl_initial": 3765.57631,
+      "tp1": 3789.57631,
+      "tp2": 3801.57631,
+      "risk": 12.0,
+      "why": "H1 momentum (RSI 59)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 17.507217857142873,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "B",
+      "score": 70,
+      "filter_notes": [
+        "\u2705 Pullback entry (-0.4\u00d7ATR)",
+        "\u26a0\ufe0f Weak volume 0.53x on momentum"
+      ],
+      "tp1_full_close": true,
+      "tp_policy": "intraday (weak vol 0.53x) \u2192 full exit @ TP1 (1R, no runner)",
+      "id": "L20261208024535",
+      "created_at": "2026-12-08T02:45:35.251040+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796701500,
+      "bias_snapshot": {
+        "m15": 1.0,
+        "h1": 0.3333333333333333,
+        "h4": 1.0,
+        "d1": -0.3333333333333333
+      },
+      "volume_at_entry": 0.53,
+      "result": "WIN",
+      "pips": 120.0,
+      "exit_price": 3789.57631,
+      "closed_at": "2026-12-08T04:15:26.057042+00:00",
+      "age_hours": 1.5
     }
   ],
   "stats": {
-    "total": 69,
-    "wins": 22,
+    "total": 70,
+    "wins": 23,
     "losses": 29,
     "expired": 1,
     "breakeven": 17,
-    "total_pips": 914.3
+    "total_pips": 1034.3
   },
-  "last_heartbeat": "2026-12-08T04:00:31.511973+00:00",
+  "last_heartbeat": "2026-12-08T04:15:26.057042+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
