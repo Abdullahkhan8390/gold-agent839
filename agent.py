@@ -1,36 +1,30 @@
 #!/usr/bin/env python3
-""" agent.py v11.5.3 — Hybrid TP + Hedge block + Staleness guard + PF/RF + Bias snapshot
+""" agent.py v12.0 — Systematic Framework + Structure SL + Trail + Advanced Setups
 
-v11.5.3 (this release):
-  H1. H1 staleness guard — skip if last H1 bar closed >90min ago
-  H2. Abort dedup — same category alerts at most 1×/60min
-  H3. Hedge block — MAX_OPEN_SIGNALS=1, no BUY+SELL simultaneously
-  H4. Post-loss cooldown — 30min no entry after LOSS
-  H5. Circuit breaker — 3 consecutive LOSS → 2h pause
-  H6. Hybrid TP:
-        weak vol / mean-reversion / reversal → full close @ TP1 (1R)
-        strong vol + momentum/breakout → 50% TP1 + runner to TP2
-  H7. Volume sanity clamp [0.10, 5.00] — reject fake GC=F spikes
-  H8. Weak-volume momentum penalty increased (-15 → -30)
-  H9. Per-type max hold — scalp 4h, intraday 24h, reversal 8h
-  H10. PF / RF / MaxDD tracking
-  H11. Bias snapshot on entry (data-only, for 7-day analysis)
+v12.0 (MAJOR):
+  FRAMEWORK (every signal passes all gates):
+    1. REGIME   — H1 ADX > 20 (chop → no trade)
+    2. DIRECTION — H4 EMA50 ± 0.1 ATR (trend side only)
+    3. SETUP   — compression | base | trendline | pullback | breakout
+    4. TRIGGER — closed bar confirms
+    5. CHASE   — entry ≤ 0.7 ATR past reference level
+    6. SL      — structure (swing ± 0.5 ATR, 0.5–2.5 ATR range)
+    7. MANAGE  — BE at +20p → 5-bar swing trail (no hard BE at TP1)
 
-v11.5.2 (preserved):
-  TP.1 Weak-volume SCALP → full exit at TP1
-  TP.2 Strong-volume SCALP → 50% + TP2 @1.2R
-  TP.3 INTRADAY / REVERSAL → policy override by v11.5.3 H6
-  TP.4 Pips uses actual tp2_r
+  NEW SETUPS:
+    * M5 compression breakout  → target = jahan se compression shuru hui
+    * M30 base buy / base drop → target = base height
+    * M15 trend line 3-touch   → diagonal break
 
-v11.5.1 (preserved):
-  G1. Gap check → max($8 floor, 2×H1 ATR)
+  FIXES:
+    - Structure SL (was: arbitrary pips, mid-candle)
+    - BE at +20p (was: hard BE only after TP1 → 24% BE disease)
+    - Structure trail after BE (was: nothing)
+    - Chase filter (was: fire on any move — late entry)
+    - H4 dir gate (was: bias sign, fuzzy)
+    - H1 ADX regime gate (was: no regime check)
 
-v11.5 (preserved):
-  Intrabar replay, sl_initial, D1 veto, VERY_WEAK penalty,
-  incomplete-bar skip, ATR floor [2,60], market hours
-
-v11.4 (preserved): volume block, intrabar TP/SL, D1 veto, gap $8,
-                   hourly heartbeat, TP1 notify, English labels
+v11.5.3 preserved: hedge block, staleness, hybrid TP, hedge, DXY, news, gap.
 """
 import os, json, datetime, requests
 
@@ -52,17 +46,12 @@ GAP_MAX_USD = 8.0
 GAP_ATR_MULT = 2.0
 M15_BAR_SECONDS = 900
 D1_VETO_THRESHOLD = 0.5
-
 ATR_MIN = 2.0
 ATR_MAX = 60.0
 VOLUME_VERY_WEAK_PENALTY = 50
 FRI_CLOSE_UTC = 21.0
 SUN_OPEN_UTC = 22.0
-
 STRONG_SCALP_TP2_R = 1.2
-WEAK_SCALP_FULL_TP1 = True
-
-# ---- v11.5.3 constants ----
 H1_STALE_MIN = 90
 VOL_RATIO_MIN = 0.10
 VOL_RATIO_MAX = 5.00
@@ -74,6 +63,29 @@ ABORT_DEDUP_MIN = 60
 KIND_HOLD_HOURS = {"scalp": 4, "intraday": 24, "reversal": 8}
 STRONG_VOL_RATIO = 1.3
 
+# ---- v12.0 constants ----
+ADX_CHOP = 20.0                # ADX < 20 = chop → no new trades
+DIR_EMA_BUFFER_ATR = 0.10       # price must be 0.1 ATR beyond H4 EMA50
+CHASE_MAX_ATR = 0.70            # entry must be ≤ 0.7 ATR past reference level
+STRUCT_LOOKBACK = 8
+STRUCT_BUFFER_ATR = 0.50
+STRUCT_MIN_ATR = 0.50
+STRUCT_MAX_ATR = 2.50
+BE_TRIGGER_PIPS = 20.0          # move SL to BE at +20 pips
+TRAIL_LOOKBACK = 5
+TRAIL_BUFFER_ATR = 0.30
+COMPRESSION_BARS = 20
+COMPRESSION_MAX_ATR = 1.50
+COMPRESSION_BREAK_MIN = 0.10    # 0.1 ATR beyond range
+BASE_BARS = 15
+BASE_MAX_ATR = 2.00
+BASE_MAX_BODY_ATR = 0.50
+BASE_BREAK_MIN = 0.10
+TRENDLINE_LOOKBACK = 30
+TRENDLINE_TOL_ATR = 0.30
+TRENDLINE_MIN_TOUCHES = 3
+STRATEGY_V = "12.0"
+
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
                  "tp1_r": 1.0, "tp2_r": 2.0, "hold": "30m-4h"},
@@ -84,15 +96,13 @@ CFG = {
 }
 
 
-# ==================== LABEL HELPERS ====================
-
+# ==================== LABELS ====================
 def bias_label(v):
     if v >= 0.8: return "STRONG BULL"
     if v >= 0.2: return "BULL"
     if v <= -0.8: return "STRONG BEAR"
     if v <= -0.2: return "BEAR"
     return "NEUTRAL"
-
 
 def dxy_label(v):
     if v is None: return "N/A"
@@ -102,7 +112,6 @@ def dxy_label(v):
     if v < -0.1: return f"{v:+.2f}% (USD soft → Gold mild bullish)"
     return f"{v:+.2f}% (USD flat)"
 
-
 def volume_label(v):
     if v is None: return "N/A"
     if v < VOLUME_DEAD: return f"{v:.2f}x (DEAD → signals blocked)"
@@ -111,7 +120,6 @@ def volume_label(v):
     if v < 1.3: return f"{v:.2f}x (NORMAL)"
     if v < 2.0: return f"{v:.2f}x (STRONG)"
     return f"{v:.2f}x (VERY STRONG)"
-
 
 def format_news(news_ok, news_event, news_events, now):
     if not news_ok:
@@ -130,11 +138,9 @@ def format_news(news_ok, news_event, news_events, now):
 
 
 # ==================== MARKET HOURS ====================
-
 def is_market_open(dt=None):
     dt = dt or datetime.datetime.now(UTC)
-    wd = dt.weekday()
-    hour = dt.hour + dt.minute / 60.0
+    wd = dt.weekday(); hour = dt.hour + dt.minute / 60.0
     if wd == 5: return False
     if wd == 6: return hour >= SUN_OPEN_UTC
     if wd == 4: return hour < FRI_CLOSE_UTC
@@ -142,7 +148,6 @@ def is_market_open(dt=None):
 
 
 # ==================== DATA FETCH ====================
-
 def fetch(interval, rng, symbol="GC=F", use_periods=False, server="query1"):
     url = f"https://{server}.finance.yahoo.com/v8/finance/chart/{symbol}"
     params = {"interval": interval}
@@ -151,24 +156,20 @@ def fetch(interval, rng, symbol="GC=F", use_periods=False, server="query1"):
         secs = {"1d":86400,"5d":432000,"10d":864000,"30d":2592000,
                 "60d":5184000,"3mo":7776000,"6mo":15552000,"1y":31536000,
                 "2y":63072000,"5y":157680000,"730d":63072000}
-        params["period1"] = end - secs.get(rng, 2592000)
-        params["period2"] = end
+        params["period1"] = end - secs.get(rng, 2592000); params["period2"] = end
     else:
         params["range"] = rng
     try:
         r = requests.get(url, params=params, headers=UA, timeout=20)
-        r.raise_for_status()
-        return r.json()
+        r.raise_for_status(); return r.json()
     except Exception:
         return {}
-
 
 def fetch_ohlc(interval, rng, symbol="GC=F", server="query1"):
     j = fetch(interval, rng, symbol, use_periods=True, server=server)
     res = (j.get("chart") or {}).get("result")
     if not res: return []
-    res = res[0]
-    ts = res.get("timestamp") or []
+    res = res[0]; ts = res.get("timestamp") or []
     q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
     o = q.get("open") or []; h = q.get("high") or []
     l = q.get("low") or [];  c = q.get("close") or []
@@ -179,7 +180,6 @@ def fetch_ohlc(interval, rng, symbol="GC=F", server="query1"):
         out.append({"t": int(ts[i]), "o": float(o[i]), "h": float(h[i]),
                     "l": float(l[i]), "c": float(c[i])})
     return out
-
 
 def fetch_twelvedata(interval="1h", outputsize=500):
     key = os.environ.get("TWELVEDATA_KEY")
@@ -206,7 +206,6 @@ def fetch_twelvedata(interval="1h", outputsize=500):
             continue
     return rows
 
-
 def closed_only(rows, tf_hours):
     if not rows: return rows
     now_ts = datetime.datetime.now(UTC).timestamp()
@@ -216,7 +215,6 @@ def closed_only(rows, tf_hours):
 
 
 # ==================== FILTERS ====================
-
 def fetch_news_events():
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json",
@@ -239,14 +237,12 @@ def fetch_news_events():
             continue
     return out
 
-
 def check_news_blackout(now, events, buffer_min=NEWS_BUFFER_MIN):
     for e in events:
         if abs((now - e["dt"]).total_seconds()) < buffer_min * 60:
             mins = int((e["dt"] - now).total_seconds() / 60)
             return False, {"title": e["title"], "in_min": mins}
     return True, None
-
 
 def fetch_dxy_4h_change():
     try:
@@ -259,7 +255,6 @@ def fetch_dxy_4h_change():
     except Exception:
         return None
 
-
 def fetch_gc_volume_ratio():
     try:
         j = fetch("1h", "5d", "GC=F")
@@ -268,101 +263,487 @@ def fetch_gc_volume_ratio():
         raw = q.get("volume") or []
         v = [0 if x is None else x for x in raw]
         if len(v) < 22: return None
-        closed = v[:-1]
-        last = closed[-1]
+        closed = v[:-1]; last = closed[-1]
         avg = sum(closed[-21:-1]) / 20
         if avg <= 0: return None
         ratio = last / avg
-        # v11.5.3 H7 — GC=F volume is noisy, clamp implausible ratios
         if ratio < VOL_RATIO_MIN or ratio > VOL_RATIO_MAX:
-            print(f"[volume] ratio {ratio:.2f} outside [{VOL_RATIO_MIN},{VOL_RATIO_MAX}] — treated as None")
+            print(f"[volume] ratio {ratio:.2f} out of range — None")
             return None
         return round(ratio, 2)
     except Exception:
         return None
 
 
-def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
-    score = 100; notes = []
-    if h1_close is not None and ref_atr and ref_atr > 0:
-        moved = h1_close - sig["entry"] if sig["side"] == "SHORT" else sig["entry"] - h1_close
-        moved_atr = moved / ref_atr
-        if moved_atr > 1.5:
-            score -= 50; notes.append(f"🚫 Late chase {moved_atr:+.1f}×ATR past H1")
-        elif moved_atr > 1.0:
-            score -= 30; notes.append(f"⚠️ Late entry {moved_atr:+.1f}×ATR past H1")
-        elif moved_atr > 0.5:
-            score -= 15; notes.append(f"⚠️ Entry {moved_atr:+.1f}×ATR into move")
-        elif moved_atr < -0.3:
-            notes.append(f"✅ Pullback entry ({moved_atr:+.1f}×ATR)")
-    if not ctx["news_ok"]:
-        score -= 50
-        ne = ctx["news_event"] or {}
-        mins = ne.get("in_min", 0)
-        when = f"in {mins}min" if mins >= 0 else f"{abs(mins)}min ago"
-        notes.append(f"🚫 News: {ne.get('title','?')} ({when})")
-    dxy = ctx.get("dxy_change_4h")
-    if dxy is not None:
-        if sig["side"] == "LONG" and dxy > DXY_CONFLICT_PCT:
-            score -= 25; notes.append(f"⚠️ DXY +{dxy:.2f}% (against LONG)")
-        elif sig["side"] == "SHORT" and dxy < -DXY_CONFLICT_PCT:
-            score -= 25; notes.append(f"⚠️ DXY {dxy:.2f}% (against SHORT)")
-        elif abs(dxy) >= DXY_CONFLICT_PCT:
-            notes.append(f"✅ DXY {dxy:+.2f}% (aligned)")
-    vr = ctx.get("volume_ratio")
-    if vr is not None:
-        why_lower = sig.get("why", "").lower()
-        if "breakout" in why_lower:
-            if vr < VOLUME_WEAK_RATIO:
-                score -= 15; notes.append(f"⚠️ Weak volume {vr}x on breakout")
-            else:
-                notes.append(f"✅ Volume {vr}x")
-        elif "momentum" in why_lower:
-            if vr < VOLUME_VERY_WEAK:
-                score -= VOLUME_VERY_WEAK_PENALTY
-                notes.append(f"🚫 Very weak volume {vr}x on momentum")
-            elif vr < VOLUME_WEAK_RATIO:
-                # v11.5.3 H8 — was -15, raised to -30 to demote marginal momentum
-                score -= 30; notes.append(f"⚠️ Weak volume {vr}x on momentum")
-    if score >= 80: grade = "A"
-    elif score >= 60: grade = "B"
-    elif score >= 40: grade = "C"
-    else: grade = "D"
-    return grade, score, notes
+# ==================== CORE INDICATORS ====================
+def ema(vals, n):
+    n = max(2, min(n, len(vals)))
+    k = 2.0 / (n + 1); e = vals[0]; out = [e]
+    for v in vals[1:]:
+        e = v * k + e * (1 - k); out.append(e)
+    return out
+
+def rsi_last(vals, n=14):
+    if len(vals) < n + 1: return 50.0
+    seg = vals[-(n + 1):]; g = 0.0; l = 0.0
+    for i in range(1, len(seg)):
+        d = seg[i] - seg[i - 1]
+        if d > 0: g += d
+        else: l += -d
+    if l == 0: return 100.0
+    return 100 - 100 / (1 + g / l)
+
+def atr_last(hs, ls, cs, n=14):
+    if len(cs) < n + 1: return 0.0
+    trs = []
+    for i in range(len(cs) - n, len(cs)):
+        trs.append(max(hs[i] - ls[i], abs(hs[i] - cs[i - 1]), abs(ls[i] - cs[i - 1])))
+    return sum(trs) / len(trs)
+
+def compute_adx(bars, period=14):
+    """Wilder's ADX. Returns ADX float."""
+    if len(bars) < period * 2:
+        return 0.0
+    trs, pdm, mdm = [], [], []
+    for i in range(1, len(bars)):
+        h, l = bars[i]["h"], bars[i]["l"]
+        ph, pl, pc = bars[i-1]["h"], bars[i-1]["l"], bars[i-1]["c"]
+        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+        up, dn = h - ph, pl - l
+        pdm.append(up if (up > dn and up > 0) else 0.0)
+        mdm.append(dn if (dn > up and dn > 0) else 0.0)
+    atr = sum(trs[:period]) / period
+    ps = sum(pdm[:period]) / period
+    ms = sum(mdm[:period]) / period
+    dxs = []
+    for i in range(period, len(trs)):
+        atr = (atr * (period - 1) + trs[i]) / period
+        ps = (ps * (period - 1) + pdm[i]) / period
+        ms = (ms * (period - 1) + mdm[i]) / period
+        if atr == 0: continue
+        pdi = 100 * ps / atr; mdi = 100 * ms / atr
+        tot = pdi + mdi
+        if tot == 0: continue
+        dxs.append(100 * abs(pdi - mdi) / tot)
+    if not dxs: return 0.0
+    if len(dxs) < period: return sum(dxs) / len(dxs)
+    adx = sum(dxs[:period]) / period
+    for i in range(period, len(dxs)):
+        adx = (adx * (period - 1) + dxs[i]) / period
+    return adx
 
 
-# ==================== TF / INDICATORS ====================
+# ==================== v12.0 NEW: STRUCTURE SL ====================
+def structure_sl(bars, side, entry, atr_val,
+                 lookback=STRUCT_LOOKBACK, buffer=STRUCT_BUFFER_ATR,
+                 min_atr=STRUCT_MIN_ATR, max_atr=STRUCT_MAX_ATR):
+    """Structure-based SL. Returns sl price or None (reject)."""
+    if not bars or len(bars) < lookback or atr_val <= 0:
+        return None
+    recent = bars[-lookback:]
+    if side == "LONG":
+        swing = min(b["l"] for b in recent)
+        sl = swing - buffer * atr_val
+        dist = entry - sl
+        if dist < min_atr * atr_val:
+            sl = entry - 1.0 * atr_val
+            dist = atr_val
+        elif dist > max_atr * atr_val:
+            return None
+    else:
+        swing = max(b["h"] for b in recent)
+        sl = swing + buffer * atr_val
+        dist = sl - entry
+        if dist < min_atr * atr_val:
+            sl = entry + 1.0 * atr_val
+            dist = atr_val
+        elif dist > max_atr * atr_val:
+            return None
+    return sl
 
+
+def get_direction(h4s):
+    """H4 EMA50 direction gate with buffer.
+    Returns (long_ok, short_ok)."""
+    if not h4s or h4s.get("e50") is None or h4s.get("atr", 0) <= 0:
+        return True, True
+    price = h4s["price"]; e50 = h4s["e50"]; atr_val = h4s["atr"]
+    thresh = DIR_EMA_BUFFER_ATR * atr_val
+    long_ok = price > e50 + thresh
+    short_ok = price < e50 - thresh
+    return long_ok, short_ok
+
+
+def not_chasing(side, entry, level, atr_val):
+    """Return True if entry is not chasing (within CHASE_MAX_ATR of level)."""
+    if atr_val <= 0 or level is None:
+        return False
+    if side == "LONG":
+        dist = entry - level
+    else:
+        dist = level - entry
+    return 0 <= dist <= CHASE_MAX_ATR * atr_val
+
+
+# ==================== v12.0 NEW: COMPRESSION ====================
+def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_ATR):
+    """Detect M5 compression. Returns dict or None."""
+    if not bars or len(bars) < lookback + 10:
+        return None
+    recent = bars[-lookback:]
+    high = max(b["h"] for b in recent)
+    low = min(b["l"] for b in recent)
+    atr_val = atr_last([b["h"] for b in bars], [b["l"] for b in bars], [b["c"] for b in bars], 14)
+    if atr_val <= 0: return None
+    range_atr = (high - low) / atr_val
+    if range_atr > max_atr:
+        return None
+    # Where compression started — wider swing before compression
+    pre_end = len(bars) - lookback
+    deeper = bars[max(0, pre_end - lookback):pre_end]
+    if deeper:
+        start_high = max(b["h"] for b in deeper)
+        start_low = min(b["l"] for b in deeper)
+    else:
+        start_high, start_low = high, low
+    return {
+        "upper": high, "lower": low, "range_atr": range_atr,
+        "start_high": start_high, "start_low": start_low,
+        "atr": atr_val, "latest_close": bars[-1]["c"],
+    }
+
+
+def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
+    """M5 compression break. Returns [(side, why, target_hint)]."""
+    if not m5_bars or len(m5_bars) < 30:
+        return []
+    comp = detect_compression(m5_bars)
+    if not comp:
+        return []
+    atr_val = comp["atr"]; price = comp["latest_close"]
+    upper, lower = comp["upper"], comp["lower"]
+    start_high, start_low = comp["start_high"], comp["start_low"]
+    out = []
+    # Bullish break
+    if long_ok and price > upper + COMPRESSION_BREAK_MIN * atr_val:
+        if not_chasing("LONG", price, upper, atr_val):
+            target = max(start_high, upper + (start_high - start_low) * 0.5)
+            out.append(("LONG", f"M5 compression break > {upper:.2f} → target {target:.2f}", target))
+    # Bearish break
+    if short_ok and price < lower - COMPRESSION_BREAK_MIN * atr_val:
+        if not_chasing("SHORT", price, lower, atr_val):
+            target = min(start_low, lower - (start_high - start_low) * 0.5)
+            out.append(("SHORT", f"M5 compression break < {lower:.2f} → target {target:.2f}", target))
+    return out
+
+
+# ==================== v12.0 NEW: M30 BASE ====================
+def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
+                max_body_atr=BASE_MAX_BODY_ATR):
+    """Detect M30 base (tight consolidation). Returns dict or None."""
+    if not bars or len(bars) < lookback + 10:
+        return None
+    recent = bars[-lookback:]
+    high = max(b["h"] for b in recent)
+    low = min(b["l"] for b in recent)
+    atr_val = atr_last([b["h"] for b in bars], [b["l"] for b in bars], [b["c"] for b in bars], 14)
+    if atr_val <= 0: return None
+    range_atr = (high - low) / atr_val
+    if range_atr > max_atr: return None
+    bodies = [abs(b["c"] - b["o"]) / atr_val for b in recent]
+    avg_body = sum(bodies) / len(bodies)
+    if avg_body > max_body_atr: return None
+    return {
+        "upper": high, "lower": low, "height": high - low,
+        "range_atr": range_atr, "avg_body_atr": avg_body,
+        "atr": atr_val, "latest_close": bars[-1]["c"],
+    }
+
+
+def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
+    """M30 base buy / base drop. Returns [(side, why, target)]."""
+    if not m30_bars or len(m30_bars) < 25:
+        return []
+    base = detect_base(m30_bars)
+    if not base:
+        return []
+    atr_val = base["atr"]; price = base["latest_close"]
+    upper, lower, height = base["upper"], base["lower"], base["height"]
+    out = []
+    if long_ok and price > upper + BASE_BREAK_MIN * atr_val:
+        if not_chasing("LONG", price, upper, atr_val):
+            target = upper + height
+            out.append(("LONG", f"M30 base buy > {upper:.2f} → target {target:.2f}", target))
+    if short_ok and price < lower - BASE_BREAK_MIN * atr_val:
+        if not_chasing("SHORT", price, lower, atr_val):
+            target = lower - height
+            out.append(("SHORT", f"M30 base drop < {lower:.2f} → target {target:.2f}", target))
+    return out
+
+
+# ==================== v12.0 NEW: TREND LINE ====================
+def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
+                     tol_atr=TRENDLINE_TOL_ATR, min_touches=TRENDLINE_MIN_TOUCHES):
+    """Detect diagonal trend line with >= min_touches pivots.
+    Returns {type, slope, level, touches, broke} or None."""
+    if not bars or len(bars) < lookback:
+        return None
+    recent = bars[-lookback:]
+    atr_val = atr_last([b["h"] for b in recent], [b["l"] for b in recent], [b["c"] for b in recent], 14)
+    if atr_val <= 0: return None
+    tol = tol_atr * atr_val
+    piv_h, piv_l = [], []
+    for i in range(2, len(recent) - 2):
+        h, l = recent[i]["h"], recent[i]["l"]
+        if all(recent[i-j]["h"] < h for j in (1, 2)) and all(recent[i+j]["h"] < h for j in (1, 2)):
+            piv_h.append((i, h))
+        if all(recent[i-j]["l"] > l for j in (1, 2)) and all(recent[i+j]["l"] > l for j in (1, 2)):
+            piv_l.append((i, l))
+    price = recent[-1]["c"]; n = len(recent)
+    # Resistance (descending)
+    if len(piv_h) >= 2:
+        best = None
+        for a in range(len(piv_h)):
+            for b in range(a + 1, len(piv_h)):
+                x1, y1 = piv_h[a]; x2, y2 = piv_h[b]
+                if x2 - x1 < 3: continue
+                slope = (y2 - y1) / (x2 - x1)
+                touches = sum(1 for x, y in piv_h
+                              if abs(y - (y1 + slope * (x - x1))) <= tol)
+                if touches >= min_touches:
+                    lvl = y1 + slope * (n - 1 - x1)
+                    if lvl >= price - tol:
+                        broke = price > lvl + tol * 0.3
+                        cand = {"type": "resistance", "slope": slope,
+                                "level": lvl, "touches": touches, "broke": broke}
+                        if best is None or touches > best["touches"]:
+                            best = cand
+        if best: return best
+    # Support (ascending)
+    if len(piv_l) >= 2:
+        best = None
+        for a in range(len(piv_l)):
+            for b in range(a + 1, len(piv_l)):
+                x1, y1 = piv_l[a]; x2, y2 = piv_l[b]
+                if x2 - x1 < 3: continue
+                slope = (y2 - y1) / (x2 - x1)
+                touches = sum(1 for x, y in piv_l
+                              if abs(y - (y1 + slope * (x - x1))) <= tol)
+                if touches >= min_touches:
+                    lvl = y1 + slope * (n - 1 - x1)
+                    if lvl <= price + tol:
+                        broke = price < lvl - tol * 0.3
+                        cand = {"type": "support", "slope": slope,
+                                "level": lvl, "touches": touches, "broke": broke}
+                        if best is None or touches > best["touches"]:
+                            best = cand
+        if best: return best
+    return None
+
+
+def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
+    """M15 trend line 3-touch break. Returns [(side, why, target)]."""
+    if not m15_bars or len(m15_bars) < 30:
+        return []
+    tl = detect_trendline(m15_bars)
+    if not tl or not tl["broke"]:
+        return []
+    atr_val = atr_last([b["h"] for b in m15_bars], [b["l"] for b in m15_bars],
+                       [b["c"] for b in m15_bars], 14)
+    if atr_val <= 0: return []
+    price = m15_bars[-1]["c"]; lvl = tl["level"]
+    out = []
+    if tl["type"] == "resistance" and long_ok:
+        if not_chasing("LONG", price, lvl, atr_val):
+            # Target: recent swing high above
+            highs = [b["h"] for b in m15_bars[-30:]]
+            target = max(highs) if highs else price + 2 * atr_val
+            if target <= price: target = price + 2 * atr_val
+            out.append(("LONG", f"M15 trendline break > {lvl:.2f} ({tl['touches']}t) → target {target:.2f}", target))
+    elif tl["type"] == "support" and short_ok:
+        if not_chasing("SHORT", price, lvl, atr_val):
+            lows = [b["l"] for b in m15_bars[-30:]]
+            target = min(lows) if lows else price - 2 * atr_val
+            if target >= price: target = price - 2 * atr_val
+            out.append(("SHORT", f"M15 trendline break < {lvl:.2f} ({tl['touches']}t) → target {target:.2f}", target))
+    return out
+
+
+# ==================== STATE / BUILD ====================
+def build(kind, tf, side, why, ref_atr=None, struct_bars=None, target_hint=None):
+    """v12.0 — structure SL, optional target_hint for TP2."""
+    cfg = CFG[kind]; p = tf["price"]
+    a = ref_atr if ref_atr else tf["atr"]
+    if not (ATR_MIN <= a <= ATR_MAX):
+        print(f"[build] ATR {a:.2f} outside range"); return None
+    sl = structure_sl(struct_bars or tf.get("_bars"), side, p, a)
+    if sl is None:
+        print(f"[build] structure SL invalid"); return None
+    risk = abs(p - sl)
+    if risk < PIP * 20: return None
+    if target_hint is not None:
+        if side == "LONG":
+            tp2 = target_hint
+            tp1 = p + (tp2 - p) * 0.5
+        else:
+            tp2 = target_hint
+            tp1 = p - (p - tp2) * 0.5
+        tp1_r = abs(tp1 - p) / risk
+        tp2_r = abs(tp2 - p) / risk
+    else:
+        tp1 = p + risk * cfg["tp1_r"] if side == "LONG" else p - risk * cfg["tp1_r"]
+        tp2 = p + risk * cfg["tp2_r"] if side == "LONG" else p - risk * cfg["tp2_r"]
+        tp1_r, tp2_r = cfg["tp1_r"], cfg["tp2_r"]
+    return {
+        "kind": kind, "side": side, "entry": p, "sl": sl, "sl_initial": sl,
+        "tp1": tp1, "tp2": tp2, "risk": risk, "why": why,
+        "hold": cfg["hold"], "tf": tf["label"],
+        "sl_pips": round(risk / PIP, 1), "atr_used": a,
+        "tp1_r": tp1_r, "tp2_r": tp2_r, "target_hint": target_hint,
+        "strategy_v": STRATEGY_V,
+    }
+
+
+# ==================== LEGACY FINDERS (gated) ====================
+def find_scalp(m, hh, h4s, dd, long_ok, short_ok):
+    if not m or len(m["_bars"]) < 25: return []
+    if dd is None: return []
+    # D1 veto still applies
+    long_ok = long_ok and dd["bias"] >= -D1_VETO_THRESHOLD
+    short_ok = short_ok and dd["bias"] <= D1_VETO_THRESHOLD
+    a = m["atr"]; p = m["price"]; rsi = m["rsi"]
+    bars = m["_bars"]; last = bars[-1]; prev = bars[-2]
+    lb = last["c"] > last["o"]; lbe = last["c"] < last["o"]; pb = prev["c"] > prev["o"]
+    body = abs(last["c"] - last["o"])
+    near = abs(p - m["e20"]) <= 1.0 * a
+    out = []
+    if long_ok:
+        if lb and body > 0.5 * a and rsi < 70:
+            out.append(("LONG", f"M15 momentum (RSI {rsi:.0f})"))
+        if near and lb and rsi < 72:
+            out.append(("LONG", "M15 pullback EMA20"))
+        if p >= m["hi_prev"]:
+            out.append(("LONG", f"M15 breakout > {m['hi_prev']:.2f}"))
+        if lb and pb and body > 0.3 * a:
+            out.append(("LONG", "M15 2-bar bull"))
+    if short_ok:
+        if lbe and body > 0.5 * a and rsi > 30:
+            out.append(("SHORT", f"M15 momentum (RSI {rsi:.0f})"))
+        if near and lbe and rsi > 28:
+            out.append(("SHORT", "M15 reject EMA20"))
+        if p <= m["lo_prev"]:
+            out.append(("SHORT", f"M15 breakdown < {m['lo_prev']:.2f}"))
+        if lbe and not pb and body > 0.3 * a:
+            out.append(("SHORT", "M15 2-bar bear"))
+    return out
+
+
+def find_intraday(hh, h4s, dd, long_ok, short_ok):
+    if not hh or len(hh["_bars"]) < 21: return []
+    a = hh["atr"]; p = hh["price"]; rsi = hh["rsi"]
+    bars = hh["_bars"]; last = bars[-1]; prev = bars[-2]
+    lb = last["c"] > last["o"]; lbe = last["c"] < last["o"]; pb = prev["c"] > prev["o"]
+    body = abs(last["c"] - last["o"])
+    near = abs(p - hh["e20"]) <= 1.0 * a
+    long_ok = long_ok and dd["bias"] >= -D1_VETO_THRESHOLD
+    short_ok = short_ok and dd["bias"] <= D1_VETO_THRESHOLD
+    out = []
+    if long_ok:
+        if lb and body > 0.5 * a and rsi < 70:
+            out.append(("LONG", f"H1 momentum (RSI {rsi:.0f})"))
+        if near and lb and rsi < 72:
+            out.append(("LONG", "H1 pullback EMA20"))
+        if p >= hh["hi_prev"]:
+            out.append(("LONG", f"H1 breakout > {hh['hi_prev']:.2f}"))
+    if short_ok:
+        if lbe and body > 0.5 * a and rsi > 30:
+            out.append(("SHORT", f"H1 momentum (RSI {rsi:.0f})"))
+        if near and lbe and rsi > 28:
+            out.append(("SHORT", "H1 reject EMA20"))
+        if p <= hh["lo_prev"]:
+            out.append(("SHORT", f"H1 breakdown < {hh['lo_prev']:.2f}"))
+    return out
+
+
+def find_reversal(m, hh, h4s, dd):
+    """Only at EXTREME exhaustion + H4/D1 confluence (rare)."""
+    if not m or len(m["_bars"]) < 6: return []
+    out = []
+    if hh["rsi"] >= 82 and h4s["bias"] <= -0.5 and dd["bias"] <= -0.5:
+        out.append(("SHORT", f"H1 RSI {hh['rsi']:.0f} exhausted · H4+D1 bearish"))
+    if hh["rsi"] <= 18 and h4s["bias"] >= 0.5 and dd["bias"] >= 0.5:
+        out.append(("LONG", f"H1 RSI {hh['rsi']:.0f} exhausted · H4+D1 bullish"))
+    return out
+
+
+# ==================== TF / STATE ====================
 def derive_core_tfs():
     raw = fetch_twelvedata("1h", 5000)
     if raw and len(raw) >= 4000:
         raw = closed_only(raw, 1.0)
-        h1 = raw[-500:]; h4 = bucketed(raw, 4); d1 = bucketed(raw, 24)
-        print(f"[core] TD 1h · {len(raw)} → H1={len(h1)} H4={len(h4)} D1={len(d1)}")
-        return h1, h4, d1, "TwelveData 1h"
+        return raw[-500:], bucketed(raw, 4), bucketed(raw, 24), "TwelveData 1h"
     raw = fetch_ohlc("1h", "60d")
     if raw and len(raw) >= 400:
         raw = closed_only(raw, 1.0)
-        h1 = raw[-500:] if len(raw) > 500 else raw
-        h4 = bucketed(raw, 4); d1 = bucketed(raw, 24)
-        print(f"[core] Yahoo 1h · {len(raw)}")
-        return h1, h4, d1, "Yahoo 1h"
+        return raw[-500:], bucketed(raw, 4), bucketed(raw, 24), "Yahoo 1h"
     return [], [], [], None
-
 
 def derive_m15():
     raw = fetch_twelvedata("15min", 500)
     if raw and len(raw) >= 60:
-        raw = closed_only(raw, 0.25)
-        print(f"[m15] TD 15min · {len(raw)} bars")
-        return raw, "TwelveData 15min"
+        return closed_only(raw, 0.25), "TwelveData 15min"
     raw = fetch_ohlc("15m", "30d")
     if raw and len(raw) >= 60:
-        raw = closed_only(raw, 0.25)
-        print(f"[m15] Yahoo 15m · {len(raw)}")
-        return raw, "Yahoo 15m"
+        return closed_only(raw, 0.25), "Yahoo 15m"
     return [], None
 
+def derive_m30():
+    raw = fetch_twelvedata("30min", 500)
+    if raw and len(raw) >= 40:
+        return closed_only(raw, 0.5), "TwelveData 30min"
+    raw = fetch_ohlc("30m", "30d")
+    if raw and len(raw) >= 40:
+        return closed_only(raw, 0.5), "Yahoo 30m"
+    return [], None
+
+def derive_m5():
+    raw = fetch_twelvedata("5min", 500)
+    if raw and len(raw) >= 80:
+        return closed_only(raw, 5/60), "TwelveData 5min"
+    raw = fetch_ohlc("5m", "5d")
+    if raw and len(raw) >= 80:
+        return closed_only(raw, 5/60), "Yahoo 5m"
+    return [], None
+
+def bucketed(rows, hours):
+    sec = hours * 3600; b = {}
+    for r in rows:
+        k = r["t"] // sec
+        if k not in b:
+            b[k] = {"t": r["t"], "o": r["o"], "h": r["h"], "l": r["l"], "c": r["c"]}
+        else:
+            b[k]["h"] = max(b[k]["h"], r["h"])
+            b[k]["l"] = min(b[k]["l"], r["l"])
+            b[k]["c"] = r["c"]
+    return [b[k] for k in sorted(b)]
+
+def state(rows, label):
+    if not rows or len(rows) < 60: return None
+    closes = [r["c"] for r in rows]
+    highs = [r["h"] for r in rows]; lows = [r["l"] for r in rows]
+    p = closes[-1]
+    e20 = ema(closes, 20)[-1]; e50 = ema(closes, 50)[-1]; e200 = ema(closes, 200)[-1]
+    rv = rsi_last(closes)
+    a = atr_last(highs, lows, closes) or max(p * 0.0005, 0.01)
+    score = 0
+    score += 1 if p > e200 else -1
+    score += 1 if e20 > e50 else -1
+    score += 1 if p > e20 else -1
+    return {"label": label, "price": p, "e20": e20, "e50": e50, "e200": e200,
+            "rsi": rv, "atr": a, "bias": score / 3.0,
+            "hi_prev": max(highs[-21:-1]) if len(highs) > 21 else max(highs),
+            "lo_prev": min(lows[-21:-1]) if len(lows) > 21 else min(lows),
+            "_bars": rows}
 
 def get_live_quote():
     if os.environ.get("TWELVEDATA_KEY"):
@@ -388,286 +769,78 @@ def get_live_quote():
     return None, None
 
 
-def bucketed(rows, hours):
-    sec = hours * 3600; b = {}
-    for r in rows:
-        k = r["t"] // sec
-        if k not in b:
-            b[k] = {"t": r["t"], "o": r["o"], "h": r["h"], "l": r["l"], "c": r["c"]}
-        else:
-            if r["h"] > b[k]["h"]: b[k]["h"] = r["h"]
-            if r["l"] < b[k]["l"]: b[k]["l"] = r["l"]
-            b[k]["c"] = r["c"]
-    return [b[k] for k in sorted(b)]
-
-
-def ema(vals, n):
-    n = max(2, min(n, len(vals)))
-    k = 2.0 / (n + 1); e = vals[0]; out = [e]
-    for v in vals[1:]:
-        e = v * k + e * (1 - k); out.append(e)
-    return out
-
-
-def rsi_last(vals, n=14):
-    if len(vals) < n + 1: return 50.0
-    seg = vals[-(n + 1):]; g = 0.0; l = 0.0
-    for i in range(1, len(seg)):
-        d = seg[i] - seg[i - 1]
-        if d > 0: g += d
-        else: l += -d
-    if l == 0: return 100.0
-    return 100 - 100 / (1 + g / l)
-
-
-def atr_last(hs, ls, cs, n=14):
-    if len(cs) < n + 1: return 0.0
-    trs = []
-    for i in range(len(cs) - n, len(cs)):
-        trs.append(max(hs[i] - ls[i], abs(hs[i] - cs[i - 1]), abs(ls[i] - cs[i - 1])))
-    return sum(trs) / len(trs)
-
-
+# ==================== GAP / STALENESS ====================
 def _h1_atr_bars(bars, period=14):
-    if not bars or len(bars) < period + 1:
-        return 10.0
+    if not bars or len(bars) < period + 1: return 10.0
     trs = []
     for i in range(1, len(bars)):
         h, l, pc = bars[i]["h"], bars[i]["l"], bars[i - 1]["c"]
         trs.append(max(h - l, abs(h - pc), abs(l - pc)))
     return sum(trs[-period:]) / period
 
-
 def check_gap(live_p, h1_close, ref_atr):
     gap = abs(live_p - h1_close)
-    threshold = max(GAP_MAX_USD, GAP_ATR_MULT * ref_atr)
-    if gap <= threshold:
-        return True, gap, threshold, None
-    return False, gap, threshold, \
-        f"gap ${gap:.2f} > ${threshold:.2f} (H1 ATR ${ref_atr:.2f})"
-
+    thr = max(GAP_MAX_USD, GAP_ATR_MULT * ref_atr)
+    if gap <= thr: return True, gap, thr, None
+    return False, gap, thr, f"gap ${gap:.2f} > ${thr:.2f}"
 
 def check_h1_staleness(h1, now_utc):
-    """v11.5.3 H1 — assume H1 bars are hourly; last closed bar should have
-    closed within ~60min. If >H1_STALE_MIN, feed is stale."""
-    if not h1: return False, "no H1 bars"
-    last_start_ts = h1[-1]["t"]
-    last_close_ts = last_start_ts + 3600
+    if not h1: return False, "no H1"
+    last_close_ts = h1[-1]["t"] + 3600
     age_min = (now_utc.timestamp() - last_close_ts) / 60.0
     if age_min > H1_STALE_MIN:
-        bar_dt = datetime.datetime.fromtimestamp(last_start_ts, UTC)
-        return False, f"H1 stale — last bar {bar_dt.strftime('%Y-%m-%d %H:%M')} UTC closed {age_min:.0f}min ago (>{H1_STALE_MIN}min)"
-    return True, f"H1 fresh ({age_min:.0f}min since close)"
+        bar_dt = datetime.datetime.fromtimestamp(h1[-1]["t"], UTC)
+        return False, f"H1 stale — last {bar_dt.strftime('%H:%M')} UTC, {age_min:.0f}min ago"
+    return True, f"H1 fresh ({age_min:.0f}min)"
 
 
-def state(rows, label):
-    if len(rows) < 60: return None
-    closes = [r["c"] for r in rows]
-    highs = [r["h"] for r in rows]
-    lows = [r["l"] for r in rows]
-    p = closes[-1]
-    e20 = ema(closes, 20)[-1]; e50 = ema(closes, 50)[-1]; e200 = ema(closes, 200)[-1]
-    rv = rsi_last(closes)
-    a = atr_last(highs, lows, closes) or max(p * 0.0005, 0.01)
-    score = 0
-    score += 1 if p > e200 else -1
-    score += 1 if e20 > e50 else -1
-    score += 1 if p > e20 else -1
-    return {"label": label, "price": p, "e20": e20, "e50": e50, "e200": e200,
-            "rsi": rv, "atr": a, "bias": score / 3.0,
-            "hi_prev": max(highs[-21:-1]) if len(highs) > 21 else max(highs),
-            "lo_prev": min(lows[-21:-1]) if len(lows) > 21 else min(lows),
-            "_bars": rows}
+# ==================== GRADE ====================
+def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
+    score = 100; notes = []
+    if h1_close is not None and ref_atr and ref_atr > 0:
+        moved = h1_close - sig["entry"] if sig["side"] == "SHORT" else sig["entry"] - h1_close
+        moved_atr = moved / ref_atr
+        if moved_atr > 1.5:
+            score -= 50; notes.append(f"🚫 Late {moved_atr:+.1f}×ATR")
+        elif moved_atr > 1.0:
+            score -= 30; notes.append(f"⚠️ Late {moved_atr:+.1f}×ATR")
+        elif moved_atr > 0.5:
+            score -= 15; notes.append(f"⚠️ Into move {moved_atr:+.1f}×ATR")
+        elif moved_atr < -0.3:
+            notes.append(f"✅ Pullback ({moved_atr:+.1f}×ATR)")
+    if not ctx["news_ok"]:
+        score -= 50; notes.append("🚫 News blackout")
+    dxy = ctx.get("dxy_change_4h")
+    if dxy is not None:
+        if sig["side"] == "LONG" and dxy > DXY_CONFLICT_PCT:
+            score -= 25; notes.append(f"⚠️ DXY +{dxy:.2f}%")
+        elif sig["side"] == "SHORT" and dxy < -DXY_CONFLICT_PCT:
+            score -= 25; notes.append(f"⚠️ DXY {dxy:.2f}%")
+        elif abs(dxy) >= DXY_CONFLICT_PCT:
+            notes.append(f"✅ DXY {dxy:+.2f}%")
+    vr = ctx.get("volume_ratio")
+    if vr is not None:
+        w = sig.get("why", "").lower()
+        if "breakout" in w or "compression" in w or "base" in w or "trendline" in w:
+            if vr < VOLUME_WEAK_RATIO:
+                score -= 15; notes.append(f"⚠️ Weak vol {vr}x")
+            else:
+                notes.append(f"✅ Vol {vr}x")
+        elif "momentum" in w:
+            if vr < VOLUME_VERY_WEAK:
+                score -= VOLUME_VERY_WEAK_PENALTY; notes.append(f"🚫 Very weak vol {vr}x")
+            elif vr < VOLUME_WEAK_RATIO:
+                score -= 30; notes.append(f"⚠️ Weak vol {vr}x")
+    grade = "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
+    return grade, score, notes
 
 
-# ==================== BUILD ====================
-
-def build(kind, tf, side, why, ref_atr=None):
-    cfg = CFG[kind]
-    p = tf["price"]
-    a = ref_atr if ref_atr else tf["atr"]
-    if not (ATR_MIN <= a <= ATR_MAX):
-        print(f"[build] rejected — ATR {a:.2f} outside [{ATR_MIN},{ATR_MAX}]")
-        return None
-    sl_mult = cfg["sl_mult"]
-    min_dist = cfg["min_pips"] * PIP
-    max_dist = cfg["max_pips"] * PIP
-    atr_dist = sl_mult * a
-    struct_buf = 0.3 * a
-    if side == "LONG":
-        struct_dist = p - (tf["lo_prev"] - struct_buf)
-    else:
-        struct_dist = (tf["hi_prev"] + struct_buf) - p
-    sl_dist = max(atr_dist, struct_dist)
-    sl_dist = min(sl_dist, 2.0 * atr_dist)
-    sl_dist = max(sl_dist, min_dist)
-    sl_dist = min(sl_dist, max_dist)
-    sl = p - sl_dist if side == "LONG" else p + sl_dist
-    risk = abs(p - sl)
-    if risk < PIP * 20: return None
-    tp1 = p + risk * cfg["tp1_r"] if side == "LONG" else p - risk * cfg["tp1_r"]
-    tp2 = p + risk * cfg["tp2_r"] if side == "LONG" else p - risk * cfg["tp2_r"]
-    return {"kind": kind, "side": side, "entry": p, "sl": sl,
-            "sl_initial": sl,
-            "tp1": tp1, "tp2": tp2, "risk": risk,
-            "why": why, "hold": cfg["hold"], "tf": tf["label"],
-            "sl_pips": round(risk / PIP, 1), "atr_used": a,
-            "tp1_r": cfg["tp1_r"], "tp2_r": cfg["tp2_r"]}
-
-
-def _is_mean_reversion(sig):
-    w = (sig.get("why") or "").lower()
-    return any(k in w for k in ("oversold", "overbought", "exhausted",
-                                "pullback", "reject", "mean"))
-
-
-def apply_tp_policy(sig, ctx):
-    """v11.5.3 H6 — Hybrid TP policy.
-
-    Full close @ TP1 (safer, no giveback):
-      - any scalp without strong volume
-      - any mean-reversion setup (oversold/overbought/pullback/exhausted)
-      - any reversal
-      - weak volume anywhere
-
-    Runner mode (50% TP1 + TP2):
-      - strong volume (>=1.3x) AND momentum/breakout (not mean-reversion)
-    """
-    vol = ctx.get("volume_ratio")
-    kind = sig["kind"]
-    mr = _is_mean_reversion(sig)
-    weak_vol = (vol is None) or (vol < VOLUME_WEAK_RATIO)
-    strong_vol = (vol is not None) and (vol >= STRONG_VOL_RATIO)
-
-    if kind == "reversal" or mr or weak_vol:
-        sig["tp1_full_close"] = True
-        tag = "reversal" if kind == "reversal" else ("mean-reversion" if mr else f"weak vol {vol}x")
-        sig["tp_policy"] = f"{kind} ({tag}) → full exit @ TP1 (1R, no runner)"
-    elif kind == "scalp":
-        risk = sig["risk"]
-        if sig["side"] == "LONG":
-            sig["tp2"] = round(sig["entry"] + risk * STRONG_SCALP_TP2_R, 2)
-        else:
-            sig["tp2"] = round(sig["entry"] - risk * STRONG_SCALP_TP2_R, 2)
-        sig["tp2_r"] = STRONG_SCALP_TP2_R
-        sig["tp1_full_close"] = False
-        sig["tp_policy"] = f"scalp strong-vol ({vol}x) → 50% TP1 + 50% TP2 @ {STRONG_SCALP_TP2_R}R"
-    else:  # intraday with strong volume + non-MR
-        sig["tp2_r"] = 2.0
-        sig["tp1_full_close"] = False
-        sig["tp_policy"] = f"intraday strong-vol ({vol}x) → 50% TP1 + 50% TP2 @ 2.0R"
-    return sig
-
-
-# ==================== FINDERS ====================
-
-def find_scalp(m, hh, h4s, dd):
-    if not m or len(m["_bars"]) < 25: return []
-    if dd is None: return []
-    long_ok = hh["bias"] >= 0 and dd["bias"] >= -D1_VETO_THRESHOLD
-    short_ok = hh["bias"] <= 0 and dd["bias"] <= D1_VETO_THRESHOLD
-    if hh["bias"] >= 0 and not long_ok:
-        print(f"[veto] scalp LONG blocked — D1 {dd['bias']:+.2f}")
-    if hh["bias"] <= 0 and not short_ok:
-        print(f"[veto] scalp SHORT blocked — D1 {dd['bias']:+.2f}")
-    a = m["atr"]; p = m["price"]; rsi = m["rsi"]
-    bars = m["_bars"]; last = bars[-1]; prev = bars[-2]
-    out = []
-    lb = last["c"] > last["o"]; lbe = last["c"] < last["o"]; pb = prev["c"] > prev["o"]
-    body = abs(last["c"] - last["o"])
-    near = abs(p - m["e20"]) <= 1.0 * a
-    if long_ok:
-        if lb and body > 0.35 * a and rsi < 78:
-            out.append(("LONG", f"M15 momentum (RSI {rsi:.0f})"))
-        if near and lb and rsi < 72:
-            out.append(("LONG", "M15 pullback EMA20"))
-        if p >= m["hi_prev"]:
-            out.append(("LONG", f"M15 breakout > {m['hi_prev']:.2f}"))
-        if lb and pb:
-            out.append(("LONG", "M15 2-bar bull"))
-        if rsi < 32:
-            out.append(("LONG", f"M15 oversold (RSI {rsi:.0f})"))
-    if short_ok:
-        if lbe and body > 0.35 * a and rsi > 22:
-            out.append(("SHORT", f"M15 momentum (RSI {rsi:.0f})"))
-        if near and lbe and rsi > 28:
-            out.append(("SHORT", "M15 reject EMA20"))
-        if p <= m["lo_prev"]:
-            out.append(("SHORT", f"M15 breakdown < {m['lo_prev']:.2f}"))
-        if lbe and not pb:
-            out.append(("SHORT", "M15 2-bar bear"))
-        if rsi > 68:
-            out.append(("SHORT", f"M15 overbought (RSI {rsi:.0f})"))
-    return out
-
-
-def find_intraday(hh, h4s, dd):
-    if not hh or len(hh["_bars"]) < 21: return []
-    a = hh["atr"]; p = hh["price"]; rsi = hh["rsi"]
-    bars = hh["_bars"]; last = bars[-1]; prev = bars[-2]
-    out = []
-    lb = last["c"] > last["o"]; lbe = last["c"] < last["o"]; pb = prev["c"] > prev["o"]
-    body = abs(last["c"] - last["o"])
-    near = abs(p - hh["e20"]) <= 1.0 * a
-    long_allowed = (hh["bias"] >= 0 or h4s["bias"] >= 0) and dd["bias"] >= -D1_VETO_THRESHOLD
-    short_allowed = (hh["bias"] <= 0 or h4s["bias"] <= 0) and dd["bias"] <= D1_VETO_THRESHOLD
-    if not long_allowed and (hh["bias"] >= 0 or h4s["bias"] >= 0):
-        print(f"[veto] LONG blocked — D1 bias {dd['bias']:+.2f}")
-    if not short_allowed and (hh["bias"] <= 0 or h4s["bias"] <= 0):
-        print(f"[veto] SHORT blocked — D1 bias {dd['bias']:+.2f}")
-    if long_allowed:
-        if lb and body > 0.35 * a and rsi < 76:
-            out.append(("LONG", f"H1 momentum (RSI {rsi:.0f})"))
-        if near and lb and rsi < 72:
-            out.append(("LONG", "H1 pullback EMA20"))
-        if p >= hh["hi_prev"]:
-            out.append(("LONG", f"H1 breakout > {hh['hi_prev']:.2f}"))
-        if lb and pb:
-            out.append(("LONG", "H1 2-bar bull"))
-        if rsi < 32:
-            out.append(("LONG", f"H1 oversold (RSI {rsi:.0f})"))
-    if short_allowed:
-        if lbe and body > 0.35 * a and rsi > 24:
-            out.append(("SHORT", f"H1 momentum (RSI {rsi:.0f})"))
-        if near and lbe and rsi > 28:
-            out.append(("SHORT", "H1 reject EMA20"))
-        if p <= hh["lo_prev"]:
-            out.append(("SHORT", f"H1 breakdown < {hh['lo_prev']:.2f}"))
-        if lbe and not pb:
-            out.append(("SHORT", "H1 2-bar bear"))
-        if rsi > 68:
-            out.append(("SHORT", f"H1 overbought (RSI {rsi:.0f})"))
-    return out
-
-
-def find_reversal(m, hh, h4s, dd):
-    if not m or len(m["_bars"]) < 6: return []
-    bars = m["_bars"]; last = bars[-1]; prev = bars[-2]; recent = bars[-4:]
-    body = abs(last["c"] - last["o"]) or 0.01
-    upper = last["h"] - max(last["c"], last["o"])
-    lower = min(last["c"], last["o"]) - last["l"]
-    any_bear = any(b["c"] < b["o"] for b in recent)
-    any_bull = any(b["c"] > b["o"] for b in recent)
-    weaker_close = last["c"] < prev["c"]
-    stronger_close = last["c"] > prev["c"]
-    out = []
-    if hh["rsi"] >= 82 and h4s["bias"] <= -0.25 and dd["bias"] <= -0.25:
-        if upper > body * 1.0 or any_bear or last["c"] < last["o"] or weaker_close:
-            out.append(("SHORT", f"H1 RSI {hh['rsi']:.0f} exhausted · H4/D1 bearish"))
-    if hh["rsi"] <= 18 and h4s["bias"] >= 0.25 and dd["bias"] >= 0.25:
-        if lower > body * 1.0 or any_bull or last["c"] > last["o"] or stronger_close:
-            out.append(("LONG", f"H1 RSI {hh['rsi']:.0f} exhausted · H4/D1 bullish"))
-    return out
-
-
-# ==================== STATE ====================
-
+# ==================== STATE MGMT ====================
 def load_state():
     st = {"open_signals": [], "history": [],
-          "stats": {"total": 0, "wins": 0, "losses": 0,
-                    "expired": 0, "breakeven": 0, "total_pips": 0},
-          "last_heartbeat": None, "last_c_warning": None,
-          "last_abort": None}
+          "stats": {"total": 0, "wins": 0, "losses": 0, "expired": 0,
+                    "breakeven": 0, "total_pips": 0},
+          "last_heartbeat": None, "last_c_warning": None, "last_abort": None}
     if not os.path.exists(STATE_FILE): return st
     try: loaded = json.load(open(STATE_FILE))
     except Exception: return st
@@ -683,14 +856,11 @@ def load_state():
     st["last_abort"] = loaded.get("last_abort")
     return st
 
-
 def save_state(st):
     try: json.dump(st, open(STATE_FILE, "w"), indent=2, default=str)
     except Exception as e: print(f"[state] {e}")
 
-
 def should_notify_abort(st, category, now):
-    """v11.5.3 H2 — suppress duplicate aborts by category (1×/ABORT_DEDUP_MIN)."""
     last = st.get("last_abort") or {}
     if last.get("key") == category:
         try:
@@ -703,27 +873,21 @@ def should_notify_abort(st, category, now):
     st["last_abort"] = {"key": category, "ts": now.isoformat()}
     return True
 
-
 def compute_perf(st):
-    """v11.5.3 H10 — Profit Factor / Recovery Factor / Max Drawdown (pips-based)."""
     hist = st.get("history") or []
-    gp = 0.0; gl = 0.0
-    cum = 0.0; peak = 0.0; max_dd = 0.0
+    gp = gl = cum = peak = max_dd = 0.0
     for h in hist:
         pips = h.get("pips", 0) or 0
         if pips > 0: gp += pips
         elif pips < 0: gl += abs(pips)
         cum += pips
         if cum > peak: peak = cum
-        dd = peak - cum
-        if dd > max_dd: max_dd = dd
+        max_dd = max(max_dd, peak - cum)
     pf = (gp / gl) if gl > 0 else (gp if gp > 0 else 0.0)
     rf = (cum / max_dd) if max_dd > 0 else 0.0
     return {"pf": pf, "rf": rf, "max_dd": max_dd, "net": cum}
 
-
 def recent_loss_cooldown(st, now):
-    """v11.5.3 H4 — block new entries for POST_LOSS_COOLDOWN_MIN after a LOSS."""
     if not st.get("history"): return None
     for h in reversed(st["history"]):
         if h.get("result") == "LOSS":
@@ -732,15 +896,13 @@ def recent_loss_cooldown(st, now):
                 if ct.tzinfo is None: ct = ct.replace(tzinfo=UTC)
                 mins = (now - ct).total_seconds() / 60.0
                 if mins < POST_LOSS_COOLDOWN_MIN:
-                    return f"post-loss cooldown {mins:.0f}min/{POST_LOSS_COOLDOWN_MIN}min"
+                    return f"post-loss cooldown {mins:.0f}min"
             except Exception:
                 pass
             return None
     return None
 
-
 def circuit_breaker(st, now):
-    """v11.5.3 H5 — pause after MAX_CONSEC_LOSSES consecutive LOSS."""
     hist = st.get("history") or []
     if len(hist) < MAX_CONSEC_LOSSES: return None
     last_n = hist[-MAX_CONSEC_LOSSES:]
@@ -750,31 +912,69 @@ def circuit_breaker(st, now):
         if ct.tzinfo is None: ct = ct.replace(tzinfo=UTC)
         age_h = (now - ct).total_seconds() / 3600.0
         if age_h < CIRCUIT_BREAKER_HOURS:
-            return f"circuit breaker — {MAX_CONSEC_LOSSES} consecutive LOSS ({age_h:.1f}h ago)"
+            return f"circuit breaker ({age_h:.1f}h)"
     except Exception:
         pass
     return None
 
 
+# ==================== v12.0: OPEN TRADE MANAGER ====================
+def apply_tp_policy(sig, ctx):
+    """v12.0 — BE + trail applied to ALL. Policy decides full_close vs runner.
+    Reversal / weak-vol mean-reversion → full close @ TP1.
+    Everything else → 50% TP1 + runner (trail decides).
+    """
+    vol = ctx.get("volume_ratio")
+    kind = sig["kind"]
+    w = (sig.get("why") or "").lower()
+    mr = any(k in w for k in ("oversold", "overbought", "exhausted", "reversal"))
+    weak_vol = (vol is None) or (vol < VOLUME_WEAK_RATIO)
+    strong_vol = (vol is not None) and (vol >= STRONG_VOL_RATIO)
+    if kind == "reversal" or mr or weak_vol:
+        sig["tp1_full_close"] = True
+        tag = "reversal" if kind == "reversal" else ("MR" if mr else f"weak vol {vol}x")
+        sig["tp_policy"] = f"{tag} → full close TP1 · BE@+{BE_TRIGGER_PIPS:.0f}p"
+    elif kind == "scalp":
+        risk = sig["risk"]
+        if sig["side"] == "LONG":
+            sig["tp2"] = round(sig["entry"] + risk * STRONG_SCALP_TP2_R, 2)
+        else:
+            sig["tp2"] = round(sig["entry"] - risk * STRONG_SCALP_TP2_R, 2)
+        sig["tp2_r"] = STRONG_SCALP_TP2_R
+        sig["tp1_full_close"] = False
+        sig["tp_policy"] = f"scalp strong-vol → 50%+trail · BE@+{BE_TRIGGER_PIPS:.0f}p"
+    else:
+        sig["tp2_r"] = 2.0
+        sig["tp1_full_close"] = False
+        sig["tp_policy"] = f"intraday strong-vol → 50%+trail · BE@+{BE_TRIGGER_PIPS:.0f}p"
+    sig["be_trigger_pips"] = BE_TRIGGER_PIPS
+    sig["trail_lookback"] = TRAIL_LOOKBACK
+    return sig
+
+
 def _resolve_sig(sig, hit, exit_p, tp2, entry, sl, risk, now, age, tp1_done):
     if hit == "SL":
         if tp1_done:
-            sig.update({"result": "BREAKEVEN",
-                        "pips": round(0.5 * risk / PIP, 1),
+            sig.update({"result": "BREAKEVEN", "pips": round(0.5 * risk / PIP, 1),
                         "exit_price": entry})
         else:
-            sig.update({"result": "LOSS",
-                        "pips": round(-risk / PIP, 1),
+            sig.update({"result": "LOSS", "pips": round(-risk / PIP, 1),
                         "exit_price": sl})
     elif hit == "TP2":
-        tp2_r = sig.get("tp2_r", 2.0)
-        pips_r = 0.5 + 0.5 * tp2_r
-        sig.update({"result": "WIN",
-                    "pips": round(pips_r * risk / PIP, 1),
+        tp2_r = sig.get("tp2_r", 2.0); pips_r = 0.5 + 0.5 * tp2_r
+        sig.update({"result": "WIN", "pips": round(pips_r * risk / PIP, 1),
                     "exit_price": tp2})
     elif hit == "TP1_FULL":
-        sig.update({"result": "WIN",
-                    "pips": round(1.0 * risk / PIP, 1),
+        sig.update({"result": "WIN", "pips": round(1.0 * risk / PIP, 1),
+                    "exit_price": exit_p})
+    elif hit == "TRAIL_STOP":
+        rr = (exit_p - entry)/risk if sig["side"] == "LONG" else (entry - exit_p)/risk
+        if tp1_done:
+            pips_r = 0.5 + 0.5 * rr
+        else:
+            pips_r = rr
+        result = "WIN" if pips_r > 0.05 else ("BREAKEVEN" if pips_r > -0.05 else "LOSS")
+        sig.update({"result": result, "pips": round(pips_r * risk / PIP, 1),
                     "exit_price": exit_p})
     sig.update({"closed_at": now.isoformat(), "age_hours": round(age, 1)})
 
@@ -794,59 +994,94 @@ def check_open_signals(st, price, now, bars=None):
         tp1 = sig["tp1"]; tp2 = sig["tp2"]; risk = sig["risk"]
         tp1_done = sig.get("tp1_hit", False)
         full_close = sig.get("tp1_full_close", False)
+        is_v12 = sig.get("strategy_v") == STRATEGY_V
+        atr_ref = sig.get("atr_used", 10.0)
 
         if not sig.get("sl_initial"):
-            if tp1_done or sig.get("sl_moved_to_be"):
-                sig["sl_initial"] = entry - risk if side == "LONG" else entry + risk
-            else:
-                sig["sl_initial"] = sl
+            sig["sl_initial"] = sl
 
+        # v12 migration: BE already on old — set be_moved
         if tp1_done and not sig.get("sl_moved_to_be"):
-            sig["sl"] = entry; sig["sl_moved_to_be"] = True; sl = entry
-            print(f"[migration] {sig.get('id','?')} SL→BE {entry:.2f}")
+            sig["sl"] = entry; sig["sl_moved_to_be"] = True; sig["be_moved"] = True
+            sl = entry
 
         max_h = sig.get("max_hours", MAX_HOURS_OPEN)
         expiry_ts = created_ts + max_h * 3600
         expired_now = now.timestamp() >= expiry_ts
-
         hit = None; hit_exit = None
 
+        # Initialize trail window from historical bars
+        recent_lows, recent_highs = [], []
+        checked_ts = sig.get("checked_until_ts", int(created_ts))
         if bars:
-            checked_ts = sig.get("checked_until_ts", int(created_ts))
+            pre = [b for b in bars if b["t"] + M15_BAR_SECONDS <= checked_ts]
+            recent_lows = [b["l"] for b in pre[-TRAIL_LOOKBACK:]]
+            recent_highs = [b["h"] for b in pre[-TRAIL_LOOKBACK:]]
+
+        if bars:
             now_ts = now.timestamp()
             new_bars = [b for b in bars
                         if b["t"] > checked_ts
                         and (b["t"] + M15_BAR_SECONDS) < now_ts
                         and (b["t"] + M15_BAR_SECONDS) <= expiry_ts]
             for bar in new_bars:
+                # v12: BE at +BE_TRIGGER_PIPS during bar
+                if is_v12 and not sig.get("be_moved"):
+                    if side == "LONG" and bar["h"] >= entry + BE_TRIGGER_PIPS * PIP:
+                        sig["sl"] = entry; sig["be_moved"] = True
+                        sig["sl_moved_to_be"] = True; sl = entry
+                        print(f"[BE] {sig.get('id','?')} LONG bar-hit +{BE_TRIGGER_PIPS:.0f}p")
+                    elif side == "SHORT" and bar["l"] <= entry - BE_TRIGGER_PIPS * PIP:
+                        sig["sl"] = entry; sig["be_moved"] = True
+                        sig["sl_moved_to_be"] = True; sl = entry
+                        print(f"[BE] {sig.get('id','?')} SHORT bar-hit +{BE_TRIGGER_PIPS:.0f}p")
+
+                # v12: track recent swing for trail
+                recent_lows.append(bar["l"])
+                if len(recent_lows) > TRAIL_LOOKBACK: recent_lows.pop(0)
+                recent_highs.append(bar["h"])
+                if len(recent_highs) > TRAIL_LOOKBACK: recent_highs.pop(0)
+
+                # v12: trail update (only after BE)
+                if is_v12 and sig.get("be_moved") and len(recent_lows) >= TRAIL_LOOKBACK:
+                    if side == "LONG":
+                        t = min(recent_lows) - TRAIL_BUFFER_ATR * atr_ref
+                        if t > sl:
+                            sig["sl"] = t; sl = t; sig["trail_active"] = True
+                    else:
+                        t = max(recent_highs) + TRAIL_BUFFER_ATR * atr_ref
+                        if t < sl:
+                            sig["sl"] = t; sl = t; sig["trail_active"] = True
+
                 bar_up = bar["c"] >= bar["o"]
+                # Long logic
                 if side == "LONG":
                     if bar_up:
                         if not tp1_done and bar["h"] >= tp1:
                             if full_close:
                                 hit = "TP1_FULL"; hit_exit = tp1; break
-                            sig["tp1_hit"] = True
-                            sig["tp1_hit_at"] = now.isoformat()
-                            sig["sl"] = entry; sig["sl_moved_to_be"] = True
-                            sl = entry; tp1_done = True
+                            sig["tp1_hit"] = True; sig["tp1_hit_at"] = now.isoformat()
+                            sig["sl"] = max(sig["sl"], entry)
+                            sig["sl_moved_to_be"] = True; sig["be_moved"] = True
+                            sl = sig["sl"]; tp1_done = True
                             tp1_events.append(dict(sig))
-                            print(f"[intrabar ↑] {sig.get('id','?')} TP1 {tp1:.2f} hit")
                         if tp1_done and bar["h"] >= tp2:
                             hit = "TP2"; hit_exit = tp2; break
                         if bar["l"] <= sl:
-                            hit = "SL"; hit_exit = sl; break
+                            hit = "SL" if not sig.get("be_moved") else "TRAIL_STOP"
+                            hit_exit = sl; break
                     else:
                         if bar["l"] <= sl:
-                            hit = "SL"; hit_exit = sl; break
+                            hit = "SL" if not sig.get("be_moved") else "TRAIL_STOP"
+                            hit_exit = sl; break
                         if not tp1_done and bar["h"] >= tp1:
                             if full_close:
                                 hit = "TP1_FULL"; hit_exit = tp1; break
-                            sig["tp1_hit"] = True
-                            sig["tp1_hit_at"] = now.isoformat()
-                            sig["sl"] = entry; sig["sl_moved_to_be"] = True
-                            sl = entry; tp1_done = True
+                            sig["tp1_hit"] = True; sig["tp1_hit_at"] = now.isoformat()
+                            sig["sl"] = max(sig["sl"], entry)
+                            sig["sl_moved_to_be"] = True; sig["be_moved"] = True
+                            sl = sig["sl"]; tp1_done = True
                             tp1_events.append(dict(sig))
-                            print(f"[intrabar ↓] {sig.get('id','?')} TP1 {tp1:.2f} hit")
                         if tp1_done and bar["h"] >= tp2:
                             hit = "TP2"; hit_exit = tp2; break
                 else:  # SHORT
@@ -854,68 +1089,85 @@ def check_open_signals(st, price, now, bars=None):
                         if not tp1_done and bar["l"] <= tp1:
                             if full_close:
                                 hit = "TP1_FULL"; hit_exit = tp1; break
-                            sig["tp1_hit"] = True
-                            sig["tp1_hit_at"] = now.isoformat()
-                            sig["sl"] = entry; sig["sl_moved_to_be"] = True
-                            sl = entry; tp1_done = True
+                            sig["tp1_hit"] = True; sig["tp1_hit_at"] = now.isoformat()
+                            sig["sl"] = min(sig["sl"], entry)
+                            sig["sl_moved_to_be"] = True; sig["be_moved"] = True
+                            sl = sig["sl"]; tp1_done = True
                             tp1_events.append(dict(sig))
-                            print(f"[intrabar ↓] {sig.get('id','?')} TP1 {tp1:.2f} hit")
                         if tp1_done and bar["l"] <= tp2:
                             hit = "TP2"; hit_exit = tp2; break
                         if bar["h"] >= sl:
-                            hit = "SL"; hit_exit = sl; break
+                            hit = "SL" if not sig.get("be_moved") else "TRAIL_STOP"
+                            hit_exit = sl; break
                     else:
                         if bar["h"] >= sl:
-                            hit = "SL"; hit_exit = sl; break
+                            hit = "SL" if not sig.get("be_moved") else "TRAIL_STOP"
+                            hit_exit = sl; break
                         if not tp1_done and bar["l"] <= tp1:
                             if full_close:
                                 hit = "TP1_FULL"; hit_exit = tp1; break
-                            sig["tp1_hit"] = True
-                            sig["tp1_hit_at"] = now.isoformat()
-                            sig["sl"] = entry; sig["sl_moved_to_be"] = True
-                            sl = entry; tp1_done = True
+                            sig["tp1_hit"] = True; sig["tp1_hit_at"] = now.isoformat()
+                            sig["sl"] = min(sig["sl"], entry)
+                            sig["sl_moved_to_be"] = True; sig["be_moved"] = True
+                            sl = sig["sl"]; tp1_done = True
                             tp1_events.append(dict(sig))
-                            print(f"[intrabar ↑] {sig.get('id','?')} TP1 {tp1:.2f} hit")
                         if tp1_done and bar["l"] <= tp2:
                             hit = "TP2"; hit_exit = tp2; break
                 sig["checked_until_ts"] = bar["t"] + M15_BAR_SECONDS
 
+        # Spot checks (v12 BE + trail on live price)
+        if is_v12 and hit is None:
+            if not sig.get("be_moved"):
+                if side == "LONG" and price >= entry + BE_TRIGGER_PIPS * PIP:
+                    sig["sl"] = entry; sig["be_moved"] = True
+                    sig["sl_moved_to_be"] = True; sl = entry
+                elif side == "SHORT" and price <= entry - BE_TRIGGER_PIPS * PIP:
+                    sig["sl"] = entry; sig["be_moved"] = True
+                    sig["sl_moved_to_be"] = True; sl = entry
+            if sig.get("be_moved") and len(recent_lows) >= TRAIL_LOOKBACK:
+                if side == "LONG":
+                    t = min(recent_lows) - TRAIL_BUFFER_ATR * atr_ref
+                    if t > sl: sig["sl"] = t; sl = t; sig["trail_active"] = True
+                else:
+                    t = max(recent_highs) + TRAIL_BUFFER_ATR * atr_ref
+                    if t < sl: sig["sl"] = t; sl = t; sig["trail_active"] = True
+
         if hit is None:
             if side == "LONG":
-                if price <= sl: hit = "SL"; hit_exit = sl
+                if price <= sl:
+                    hit = "SL" if not sig.get("be_moved") else "TRAIL_STOP"
+                    hit_exit = sl
                 elif price >= tp2 and not full_close: hit = "TP2"; hit_exit = tp2
                 elif price >= tp1 and not tp1_done:
-                    if full_close:
-                        hit = "TP1_FULL"; hit_exit = tp1
-                    else:
-                        hit = "TP1"
+                    if full_close: hit = "TP1_FULL"; hit_exit = tp1
+                    else: hit = "TP1"
             else:
-                if price >= sl: hit = "SL"; hit_exit = sl
+                if price >= sl:
+                    hit = "SL" if not sig.get("be_moved") else "TRAIL_STOP"
+                    hit_exit = sl
                 elif price <= tp2 and not full_close: hit = "TP2"; hit_exit = tp2
                 elif price <= tp1 and not tp1_done:
-                    if full_close:
-                        hit = "TP1_FULL"; hit_exit = tp1
-                    else:
-                        hit = "TP1"
+                    if full_close: hit = "TP1_FULL"; hit_exit = tp1
+                    else: hit = "TP1"
 
-        if hit in ("SL", "TP2", "TP1_FULL"):
+        if hit in ("SL", "TP2", "TP1_FULL", "TRAIL_STOP"):
             _resolve_sig(sig, hit, hit_exit, tp2, entry, sl, risk, now, age, tp1_done)
             resolved.append(sig)
         elif expired_now:
             if tp1_done:
-                remain_r = (price - entry)/risk if side == "LONG" else (entry - price)/risk
-                pips = round((0.5 + 0.5 * remain_r) * risk / PIP, 1)
+                rr = (price - entry)/risk if side == "LONG" else (entry - price)/risk
+                pips = round((0.5 + 0.5 * rr) * risk / PIP, 1)
             else:
-                pips = 0.0
+                pips = 0.0 if not sig.get("be_moved") else 0.0
             sig.update({"result": "EXPIRED", "exit_price": price, "pips": pips,
                         "closed_at": now.isoformat(), "age_hours": round(age, 1)})
             resolved.append(sig)
         elif hit == "TP1":
-            sig["tp1_hit"] = True
-            sig["tp1_hit_at"] = now.isoformat()
-            sig["sl"] = entry; sig["sl_moved_to_be"] = True
+            sig["tp1_hit"] = True; sig["tp1_hit_at"] = now.isoformat()
+            sig["sl"] = max(sig["sl"], entry) if side == "LONG" else min(sig["sl"], entry)
+            sig["sl_moved_to_be"] = True; sig["be_moved"] = True
             tp1_events.append(dict(sig))
-            print(f"[spot] {sig.get('id','?')} TP1 @ {tp1:.2f} → SL→BE {entry:.2f}")
+            print(f"[spot] {sig.get('id','?')} TP1 @ {tp1:.2f}")
             still.append(sig)
         else:
             still.append(sig)
@@ -933,87 +1185,53 @@ def check_open_signals(st, price, now, bars=None):
 
 
 def filter_cooldown(cands, st):
-    """v11.5.3 H3 — hedge block + MAX_OPEN_SIGNALS enforced + cooldown."""
     now = datetime.datetime.now(UTC)
-
     if len(st["open_signals"]) >= MAX_OPEN_SIGNALS:
-        print(f"[filter] blocked — {len(st['open_signals'])} open >= MAX {MAX_OPEN_SIGNALS}")
+        print(f"[filter] blocked — {len(st['open_signals'])} open")
         return []
-
     out = []; seen = set()
     open_sides = set(s["side"] for s in st["open_signals"])
-
     for name, emoji, sig in cands:
         k = (sig["side"], round(sig["entry"], 1))
         if k in seen: continue
-
-        # v11.5.3 H3 — same-side block (existing position)
-        if sig["side"] in open_sides:
-            print(f"[filter] blocked {sig['side']} — same-side open")
-            continue
-        # v11.5.3 H3 — opposite-side block (NO hedging)
-        if open_sides and sig["side"] not in open_sides:
-            print(f"[filter] blocked {sig['side']} — opposite {list(open_sides)} open (no hedge)")
-            continue
-
-        blocked = False
-        for s in st["open_signals"]:
-            if s["side"] != sig["side"]: continue
-            try:
-                t = datetime.datetime.fromisoformat(s["created_at"])
-                if t.tzinfo is None: t = t.replace(tzinfo=UTC)
-                if (now - t).total_seconds() / 3600 < COOLDOWN_HOURS:
-                    blocked = True; break
-            except Exception:
-                pass
-        if blocked: continue
-
+        if sig["side"] in open_sides: continue
+        if open_sides and sig["side"] not in open_sides: continue
         seen.add(k); out.append((name, emoji, sig))
-
-    before = len(out)
     out = [c for c in out if c[2]["risk"] / PIP <= MAX_SL_PIPS]
-    if len(out) < before:
-        print(f"[filter] SL cap rejected {before - len(out)}")
     if not out: return []
-
     sides = set(c[2]["side"] for c in out)
+    def sc(c):
+        s = 200 - c[2]["risk"] / PIP
+        w = c[2]["why"].lower()
+        if "compression" in w: s += 15
+        if "base" in w: s += 15
+        if "trendline" in w: s += 10
+        if "confluence" in w: s += 20
+        return s
     if len(sides) > 1:
-        def sc(c):
-            pips = c[2]["risk"] / PIP
-            s = 200 - pips
-            w = c[2]["why"].lower()
-            if "exhausted" in w: s += 30
-            if "confluence" in w: s += 20
-            return s
-        best = max(out, key=sc)
-        print(f"[filter] contradictory → {best[2]['side']}")
-        return [best]
-
+        return [max(out, key=sc)]
+    out.sort(key=sc, reverse=True)
     return out[:1]
 
 
 # ==================== FORMAT ====================
-
 def fmt_signal(sig, notes=None):
     pips = sig["risk"] / PIP
     arrow = "🟢 BUY" if sig["side"] == "LONG" else "🔴 SELL"
     grade = sig.get("grade", "?")
     badge = {"A": "🏆 A", "B": "⚠️ B", "C": "🟡 C", "D": "⚪ D"}.get(grade, grade)
     if sig.get("tp1_full_close"):
-        tp_lines = f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0)}R · 100% close, no runner)\n"
+        tp_lines = f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 100%)\n"
     else:
-        tp_lines = (f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0)}R · 50%, SL→BE)\n"
-                    f" TP2: {sig['tp2']:.2f} ({sig.get('tp2_r',2.0)}R · rest)\n")
-    body = (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]\n"
-            f" SL: {sig['sl']:.2f} ({pips:.0f}p / ${sig['risk']:.2f})\n"
+        tp_lines = (f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 50%+trail)\n"
+                    f" TP2: {sig['tp2']:.2f} ({sig.get('tp2_r',2.0):.1f}R · trail)\n")
+    return (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]\n"
+            f" SL: {sig['sl']:.2f} ({pips:.0f}p / ${sig['risk']:.2f}) · structure\n"
             f"{tp_lines}"
             f" Why: {sig['why']}\n"
-            f" ATR: {sig.get('atr_used',0):.2f} · sized to {pips:.0f}p\n"
-            f" Hold: {sig['hold']} · {sig['tf']}")
-    if notes:
-        body += "\n " + "\n ".join(notes)
-    return body
-
+            f" Manage: BE@+{BE_TRIGGER_PIPS:.0f}p → 5-bar trail\n"
+            f" ATR: {sig.get('atr_used',0):.2f} · Hold: {sig['hold']} · {sig['tf']}"
+            + (("\n " + "\n ".join(notes)) if notes else ""))
 
 def fmt_prev(res):
     if not res: return ""
@@ -1021,11 +1239,9 @@ def fmt_prev(res):
     for s in res:
         ic = {"WIN":"🟢","LOSS":"🔴","BREAKEVEN":"🟡","EXPIRED":"⚪"}.get(s["result"],"⚪")
         arr = "BUY" if s["side"] == "LONG" else "SELL"
-        tag = " (TP1)" if s.get("result") == "WIN" and s.get("tp1_full_close") else ""
-        lines.append(f" {ic} {s['result']}{tag} · {arr} {s['entry']:.2f} → "
+        lines.append(f" {ic} {s['result']} · {arr} {s['entry']:.2f} → "
                      f"{s['exit_price']:.2f} ({s['pips']:+.0f}p) · {s['age_hours']}h")
     return "\n".join(lines)
-
 
 def fmt_stats(st):
     s = st["stats"]
@@ -1033,93 +1249,17 @@ def fmt_stats(st):
     dec = s["wins"] + s["losses"]
     wr = (s["wins"] / dec * 100) if dec > 0 else 0
     perf = compute_perf(st)
-    lines = [
-        f"📊 STATS ({s['total']})",
-        f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
-        f"Win {wr:.0f}% · {s['total_pips']:+.0f}p",
-        f" PF:{perf['pf']:.2f} · RF:{perf['rf']:.2f} · MaxDD:{perf['max_dd']:.0f}p",
-    ]
-    return "\n".join(lines)
-
+    return (f"📊 STATS ({s['total']})\n"
+            f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
+            f"Win {wr:.0f}% · {s['total_pips']:+.0f}p\n"
+            f" PF:{perf['pf']:.2f} · RF:{perf['rf']:.2f} · MaxDD:{perf['max_dd']:.0f}p")
 
 def fmt_tp1_event(t):
     arr = "🟢 BUY" if t["side"] == "LONG" else "🔴 SELL"
-    half_pips = t["risk"] / PIP / 2
-    lines = ["🟡 TP1 HIT — 50% Closed · SL → BE"]
-    lines.append(f" ✅ {arr} @ {t['entry']:.2f} → TP1 {t['tp1']:.2f}")
-    lines.append(f" Banked +{half_pips:.0f}p · SL moved to BE {t['entry']:.2f}")
-    lines.append(f" TP2 {t['tp2']:.2f} still live · hold {t.get('hold','?')}")
-    return "\n".join(lines)
-
-
-def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events, dxy, vol, now, now_pkt, c_blocked=None):
-    has_open = len(st["open_signals"]) > 0
-    lines = []
-    lines.append(f"{'🔓' if has_open else '⏸'} GOLD — {'Active' if has_open else 'No position'}")
-    lines.append(f"⏰ {now_pkt}")
-    lines.append(f"💰 Spot: {spot:.2f}")
-    lines.append("")
-    lines.append("📊 Market:")
-    lines.append(f" H1 RSI: {hh['rsi']:.0f} · ATR: {hh['atr']:.2f}")
-    bias_parts = []
-    if m: bias_parts.append(f"M15 {m['bias']:+.2f} ({bias_label(m['bias'])})")
-    bias_parts.append(f"H1 {hh['bias']:+.2f} ({bias_label(hh['bias'])})")
-    bias_parts.append(f"H4 {h4s['bias']:+.2f} ({bias_label(h4s['bias'])})")
-    bias_parts.append(f"D1 {dd['bias']:+.2f} ({bias_label(dd['bias'])})")
-    lines.append(f" Bias: {' · '.join(bias_parts)}")
-    lines.append("")
-    lines.append("🔍 Filters:")
-    lines.append(f" News: {format_news(news_ok, news_event, news_events, now)}")
-    lines.append(f" DXY 4h: {dxy_label(dxy)}")
-    lines.append(f" Volume: {volume_label(vol)}")
-    lines.append("")
-    if st["open_signals"]:
-        lines.append(f"🔓 OPEN ({len(st['open_signals'])})")
-        for s in st["open_signals"]:
-            arr = "🟢 BUY" if s["side"] == "LONG" else "🔴 SELL"
-            grade = s.get("grade", "?")
-            badge = {"A": "🏆 A", "B": "⚠️ B", "C": "🟡 C", "D": "⚪ D"}.get(grade, grade)
-            if s["side"] == "LONG":
-                pnl = (spot - s["entry"]) / PIP
-                tp1_in = (s["tp1"] - spot) / PIP if not s.get("tp1_hit") else 0
-                tp2_in = (s["tp2"] - spot) / PIP
-            else:
-                pnl = (s["entry"] - spot) / PIP
-                tp1_in = (spot - s["tp1"]) / PIP if not s.get("tp1_hit") else 0
-                tp2_in = (spot - s["tp2"]) / PIP
-            be_note = " · SL→BE ✓" if s.get("tp1_hit") else ""
-            lines.append(f" · {arr} @ {s['entry']:.2f} [{badge}]")
-            if s.get("tp1_full_close"):
-                lines.append(f" SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} (full exit){be_note}")
-            else:
-                lines.append(f" SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{be_note}")
-            lines.append(f" Now {spot:.2f} → {pnl:+.0f}p")
-            if s.get("tp1_full_close"):
-                lines.append(f" TP1 in {tp1_in:.0f}p · 🎯 full exit (no runner)")
-            elif not s.get("tp1_hit"):
-                lines.append(f" TP1 in {tp1_in:.0f}p · TP2 in {tp2_in:.0f}p")
-            else:
-                lines.append(f" TP2 in {tp2_in:.0f}p · BE locked")
-            try:
-                cr = datetime.datetime.fromisoformat(s["created_at"])
-                if cr.tzinfo is None: cr = cr.replace(tzinfo=UTC)
-                age_h = (now - cr).total_seconds() / 3600.0
-                lines.append(f" Age {age_h:.1f}h · hold {s.get('hold','?')}")
-            except Exception:
-                pass
-    else:
-        lines.append("🔓 OPEN: 0")
-    if c_blocked:
-        lines.append("")
-        lines.append(f"🟡 Filtered this run ({len(c_blocked)}):")
-        for n, e, s in c_blocked[:2]:
-            arr = "🟢" if s["side"] == "LONG" else "🔴"
-            lines.append(f" {arr} {s['side']} @ {s['entry']:.2f} (grade C)")
-    stats = fmt_stats(st)
-    if stats:
-        lines.append("")
-        lines.append(stats)
-    return "\n".join(lines)
+    half = t["risk"] / PIP / 2
+    return (f"🟡 TP1 — 50% Closed · SL→BE\n"
+            f" ✅ {arr} @ {t['entry']:.2f} → {t['tp1']:.2f}\n"
+            f" Banked +{half:.0f}p · TP2 {t['tp2']:.2f} trailing")
 
 
 def send_tg(text):
@@ -1139,48 +1279,75 @@ def send_tg(text):
         pass
     if not tk: return
     try:
-        r = requests.post(f"https://api.telegram.org/bot{os.environ[tk]}/sendMessage",
-                          data={"chat_id": os.environ[ck], "text": text}, timeout=15)
-        print(f"[tg] {tk} → {r.status_code}")
+        requests.post(f"https://api.telegram.org/bot{os.environ[tk]}/sendMessage",
+                      data={"chat_id": os.environ[ck], "text": text}, timeout=15)
     except Exception as e:
         print(f"[tg] {e}")
 
 
-# ==================== MAIN ====================
+# ==================== HEARTBEAT ====================
+def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
+                    dxy, vol, now, now_pkt, regime_val, long_ok, short_ok):
+    has_open = len(st["open_signals"]) > 0
+    lines = [f"{'🔓' if has_open else '⏸'} GOLD — {'Active' if has_open else 'No position'}",
+             f"⏰ {now_pkt}", f"💰 Spot: {spot:.2f}", "",
+             "📊 Market:",
+             f" H1 RSI {hh['rsi']:.0f} · ATR ${hh['atr']:.2f} · ADX {regime_val:.0f} "
+             f"({'TREND' if regime_val >= ADX_CHOP else 'CHOP'})"]
+    bp = []
+    if m: bp.append(f"M15 {m['bias']:+.2f}")
+    bp.append(f"H1 {hh['bias']:+.2f}")
+    bp.append(f"H4 {h4s['bias']:+.2f}")
+    bp.append(f"D1 {dd['bias']:+.2f}")
+    lines.append(" Bias: " + " · ".join(bp))
+    lines.append(f" Dir gate: {'🟢LONG' if long_ok else ''}{'🔴SHORT' if short_ok else ''}"
+                 + ("⏸neutral" if not long_ok and not short_ok else ""))
+    lines.append("")
+    lines.append("🔍 Filters:")
+    lines.append(f" News: {format_news(news_ok, news_event, news_events, now)}")
+    lines.append(f" DXY 4h: {dxy_label(dxy)}")
+    lines.append(f" Volume: {volume_label(vol)}")
+    lines.append("")
+    if st["open_signals"]:
+        lines.append(f"🔓 OPEN ({len(st['open_signals'])})")
+        for s in st["open_signals"]:
+            arr = "🟢" if s["side"] == "LONG" else "🔴"
+            pnl = (spot - s["entry"])/PIP if s["side"] == "LONG" else (s["entry"] - spot)/PIP
+            tag = ""
+            if s.get("trail_active"): tag = " · 📈 trailing"
+            elif s.get("be_moved"): tag = " · BE✓"
+            lines.append(f" · {arr} {s['side']} @ {s['entry']:.2f} [{s.get('grade','?')}]")
+            lines.append(f"   SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{tag}")
+            lines.append(f"   Now {spot:.2f} → {pnl:+.0f}p")
+    else:
+        lines.append("🔓 OPEN: 0")
+    stats = fmt_stats(st)
+    if stats: lines.append(""); lines.append(stats)
+    return "\n".join(lines)
 
+
+# ==================== MAIN ====================
 def main():
-    print("=== agent.py v11.5.3 · Hybrid TP · Hedge block · Staleness guard · PF/RF · Bias snapshot ===")
+    print(f"=== agent.py v{STRATEGY_V} · Systematic Framework ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
-
     if not is_market_open(now):
-        print(f"[skip] {now_pkt} market closed"); return
-
-    print(f"[env] TD={'✓' if os.environ.get('TWELVEDATA_KEY') else '❌'} · "
-          f"TG={'✓' if os.environ.get('TELEGRAM_TOKEN') else '❌'}")
+        print(f"[skip] market closed"); return
 
     st = load_state()
 
     h1, h4, d1r, core_src = derive_core_tfs()
     if not h1 or not h4 or not d1r or len(h1) < 100 or len(d1r) < 10:
-        key = "core_fail"
-        if should_notify_abort(st, key, now):
-            msg = "🚨 GOLD ABORT\nCore TFs failed."
-            print(msg); send_tg(msg); save_state(st)
-        else:
-            print("[stale] core_fail suppressed"); save_state(st)
-        return
-
-    # v11.5.3 H1 — H1 staleness guard (BEFORE gap check)
-    fresh, stale_msg = check_h1_staleness(h1, now)
-    if not fresh:
-        if should_notify_abort(st, "h1_stale", now):
-            msg = f"⏸ GOLD — data stale\n{stale_msg}\nSkipping this cycle (no signal possible)."
-            print(f"[stale] {stale_msg}"); send_tg(msg)
-        else:
-            print(f"[stale] {stale_msg} — notify suppressed")
+        if should_notify_abort(st, "core_fail", now):
+            send_tg("🚨 GOLD ABORT\nCore TFs failed.")
         save_state(st); return
-    print(f"[stale] {stale_msg}")
+
+    fresh, stale = check_h1_staleness(h1, now)
+    if not fresh:
+        print(f"[stale] {stale}")
+        if should_notify_abort(st, "h1_stale", now):
+            send_tg(f"⏸ GOLD stale\n{stale}")
+        save_state(st); return
 
     live_p, live_src = get_live_quote()
     if live_p is None:
@@ -1189,26 +1356,28 @@ def main():
 
     h1_close = h1[-1]["c"]
     ref_atr = _h1_atr_bars(h1, 14)
-    ok, gap, threshold, reason = check_gap(live_p, h1_close, ref_atr)
+    ok, gap, thr, reason = check_gap(live_p, h1_close, ref_atr)
     if not ok:
         if should_notify_abort(st, "gap", now):
-            msg = f"⚠️ ABORT — {reason}\nLive {live_p:.2f} vs H1 {h1_close:.2f}"
-            print(msg); send_tg(msg)
-        else:
-            print(f"[gap] {reason} — notify suppressed")
+            send_tg(f"⚠️ ABORT — {reason}")
         save_state(st); return
-    print(f"[data] CLEAN · gap=${gap:.2f} (threshold ${threshold:.2f}, H1 ATR ${ref_atr:.2f})")
+    print(f"[data] gap ${gap:.2f} (thr ${thr:.2f})")
 
-    m15, m15_src = derive_m15()
+    # Fetch all timeframes
+    m15, _ = derive_m15()
+    m30, _ = derive_m30()
+    m5, _ = derive_m5()
+    print(f"[tfs] M5={len(m5) if m5 else 0} M15={len(m15) if m15 else 0} "
+          f"M30={len(m30) if m30 else 0} H1={len(h1)}")
 
-    S = {"m15": state(m15, "M15") if m15 else None,
-         "h1": state(h1, "H1"), "h4": state(h4, "H4"), "d1": state(d1r, "D1")}
+    S = {"m15": state(m15, "M15") if m15 and len(m15) >= 60 else None,
+         "m30": state(m30, "M30") if m30 and len(m30) >= 60 else None,
+         "h1": state(h1, "H1"),
+         "h4": state(h4, "H4"),
+         "d1": state(d1r, "D1")}
     if not (S["h1"] and S["h4"] and S["d1"]):
         if should_notify_abort(st, "state_fail", now):
-            msg = "🚨 GOLD ABORT\nState failed."
-            print(msg); send_tg(msg)
-        else:
-            print("[stale] state_fail suppressed")
+            send_tg("🚨 GOLD ABORT\nState failed.")
         save_state(st); return
 
     m = S["m15"]; hh = S["h1"]; h4s = S["h4"]; dd = S["d1"]
@@ -1216,73 +1385,82 @@ def main():
         if tf is not None: tf["price"] = live_p
     spot = live_p
 
-    print(f"[main] H1 RSI={hh['rsi']:.0f} · ATR={hh['atr']:.2f} "
-          f"(M15 ATR={(m['atr'] if m else 0):.2f})")
-    bias_line = f"bias · "
-    if m: bias_line += f"M15 {m['bias']:+.2f} ({bias_label(m['bias'])}) · "
-    bias_line += f"H1 {hh['bias']:+.2f} ({bias_label(hh['bias'])}) · "
-    bias_line += f"H4 {h4s['bias']:+.2f} ({bias_label(h4s['bias'])}) · "
-    bias_line += f"D1 {dd['bias']:+.2f} ({bias_label(dd['bias'])})"
-    print(bias_line)
+    # REGIME — H1 ADX
+    regime_val = compute_adx(h1, 14)
+    regime_ok = regime_val >= ADX_CHOP
+    print(f"[regime] H1 ADX {regime_val:.0f} → {'TREND' if regime_ok else 'CHOP (no new trades)'}")
 
-    print("[filters] Loading...")
+    # DIRECTION — H4 EMA50
+    long_ok, short_ok = get_direction(h4s)
+    print(f"[dir] H4 EMA50 gate · LONG={long_ok} SHORT={short_ok}")
+
+    # Context filters
     news_events = fetch_news_events()
     news_ok, news_event = check_news_blackout(now, news_events)
     dxy_change = fetch_dxy_4h_change()
     volume_ratio = fetch_gc_volume_ratio()
     ctx = {"news_ok": news_ok, "news_event": news_event,
            "dxy_change_4h": dxy_change, "volume_ratio": volume_ratio}
-    print(f"[filters] News: {format_news(news_ok, news_event, news_events, now)}")
-    print(f"[filters] DXY 4h: {dxy_label(dxy_change)}")
-    print(f"[filters] Volume: {volume_label(volume_ratio)}")
+    print(f"[filters] news={format_news(news_ok, news_event, news_events, now)} "
+          f"vol={volume_ratio} dxy={dxy_change}")
 
-    open_by_side = {}
-    for s in st["open_signals"]:
-        open_by_side[s["side"]] = open_by_side.get(s["side"], 0) + 1
-    print(f"[state] open={len(st['open_signals'])} history={len(st['history'])} "
-          f"· {open_by_side if open_by_side else 'none'}")
-
+    # Process open signals
     m15_bars = m["_bars"] if m else None
     resolved, still, tp1_events = check_open_signals(st, spot, now, bars=m15_bars)
     st["open_signals"] = still
     for r in resolved:
-        print(f"[tracker] {r['result']}: {r['side']} @ {r['entry']:.2f} → "
+        print(f"[result] {r['result']} {r['side']} @ {r['entry']:.2f} → "
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
-    # v11.5.3 H4/H5 — safety gates before scanning new signals
-    gate_reason = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
+    # Safety gates
+    gate = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
     volume_blocked = volume_ratio is not None and volume_ratio < VOLUME_DEAD
+
     cands = []
-    if gate_reason:
-        print(f"[gate] {gate_reason} — no new signals this cycle")
+    if not regime_ok:
+        print(f"[scan] skipped — CHOP regime (ADX {regime_val:.0f})")
+    elif gate:
+        print(f"[scan] blocked — {gate}")
     elif volume_blocked:
-        print(f"[block] DEAD volume {volume_ratio:.2f}x < {VOLUME_DEAD}x")
+        print(f"[scan] blocked — dead volume {volume_ratio:.2f}x")
     else:
-        extreme = hh["rsi"] > 85 or hh["rsi"] < 15
-        if extreme:
-            print(f"[gate] RSI {hh['rsi']:.0f} EXTREME → reversal only")
-            if m:
-                for side, why in find_reversal(m, hh, h4s, dd):
-                    b = build("reversal", m, side, why, ref_atr=hh["atr"])
-                    if b: cands.append(("🔄 REVERSAL", "🔄", b))
-            if not cands: print("[gate] no reversal confirmation")
-        else:
-            print(f"[gate] RSI {hh['rsi']:.0f} → normal mode")
-            if m:
-                for side, why in find_scalp(m, hh, h4s, dd):
-                    b = build("scalp", m, side, why)
-                    if b: cands.append(("⚡ SCALP", "⚡", b))
-            for side, why in find_intraday(hh, h4s, dd):
-                b = build("intraday", hh, side, why)
-                if b: cands.append(("🎯 INTRADAY", "🎯", b))
-            if m:
-                for side, why in find_reversal(m, hh, h4s, dd):
-                    b = build("reversal", m, side, why, ref_atr=hh["atr"])
-                    if b: cands.append(("🔄 REVERSAL", "🔄", b))
-            print(f"candidates={len(cands)}")
+        # NEW v12 setups
+        if m5:
+            for side, why, tgt in find_compression_breakout(m5, h4s, long_ok, short_ok):
+                # Use M15 structure for SL (more reliable than M5)
+                b = build("scalp", m, side, why,
+                          ref_atr=m15["atr"] if m else ref_atr,
+                          struct_bars=m15_bars, target_hint=tgt)
+                if b: cands.append(("💥 COMPRESSION", "💥", b))
+        if m30 and S["m30"]:
+            for side, why, tgt in find_base_breakout(m30, h4s, long_ok, short_ok):
+                b = build("intraday", S["m30"], side, why,
+                          ref_atr=S["m30"]["atr"],
+                          struct_bars=m30, target_hint=tgt)
+                if b: cands.append(("🏛 BASE", "🏛", b))
+        if m15 and m:
+            for side, why, tgt in find_trendline_break(m15, h4s, long_ok, short_ok):
+                b = build("intraday", m, side, why,
+                          struct_bars=m15_bars, target_hint=tgt)
+                if b: cands.append(("📏 TRENDLINE", "📏", b))
+
+        # Legacy (gated)
+        if m:
+            for side, why in find_scalp(m, hh, h4s, dd, long_ok, short_ok):
+                b = build("scalp", m, side, why, struct_bars=m15_bars)
+                if b: cands.append(("⚡ SCALP", "⚡", b))
+        for side, why in find_intraday(hh, h4s, dd, long_ok, short_ok):
+            b = build("intraday", hh, side, why, struct_bars=h1)
+            if b: cands.append(("🎯 INTRADAY", "🎯", b))
+        if m:
+            for side, why in find_reversal(m, hh, h4s, dd):
+                b = build("reversal", m, side, why,
+                          ref_atr=hh["atr"], struct_bars=m15_bars)
+                if b: cands.append(("🔄 REVERSAL", "🔄", b))
+        print(f"[scan] candidates={len(cands)}")
 
     found = filter_cooldown(cands, st) if cands else []
-    print(f"after filter={len(found)}")
+    print(f"[filter] after filter={len(found)}")
 
     graded = []
     for name, emoji, sig in found:
@@ -1294,27 +1472,29 @@ def main():
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
     c_blocked = [(n, e, s) for n, e, s, g in graded if g == "C"]
 
-    # v11.5.3 H11 — bias snapshot on entry (data-only)
-    for name, emoji, sig in to_fire:
-        apply_tp_policy(sig, ctx)
-        print(f"[tp_policy] {sig['tp_policy']}")
-        sid = f"{sig['side'][0]}{now.strftime('%Y%m%d%H%M%S')}"
-        st["open_signals"].append({
-            **sig, "id": sid, "created_at": now.isoformat(),
-            "max_hours": KIND_HOLD_HOURS.get(sig["kind"], MAX_HOURS_OPEN),
-            "checked_until_ts": int(now.timestamp()),
-            "bias_snapshot": {
-                "m15": m["bias"] if m else None,
-                "h1": hh["bias"], "h4": h4s["bias"], "d1": dd["bias"],
-            },
-            "volume_at_entry": volume_ratio,
-        })
+    if to_fire:
+        for name, emoji, sig in to_fire:
+            apply_tp_policy(sig, ctx)
+            sid = f"{sig['side'][0]}{now.strftime('%Y%m%d%H%M%S')}"
+            st["open_signals"].append({
+                **sig, "id": sid, "created_at": now.isoformat(),
+                "max_hours": KIND_HOLD_HOURS.get(sig["kind"], MAX_HOURS_OPEN),
+                "checked_until_ts": int(now.timestamp()),
+                "bias_snapshot": {
+                    "m15": m["bias"] if m else None,
+                    "h1": hh["bias"], "h4": h4s["bias"], "d1": dd["bias"],
+                    "adx": round(regime_val, 1),
+                },
+                "volume_at_entry": volume_ratio,
+            })
+            print(f"[fire] {name} {sig['side']} @ {sig['entry']:.2f} SL {sig['sl']:.2f}")
 
     save_state(st)
 
+    # Notifications
     sections = []
     if to_fire:
-        head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}"
+        head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}\nADX {regime_val:.0f}"
         bodies = [f"{n} [{s.get('grade','?')}]\n{fmt_signal(s, s.get('filter_notes'))}"
                   for n, e, s in to_fire]
         sections.append(f"{head}\n\n" + "\n\n".join(bodies))
@@ -1333,15 +1513,13 @@ def main():
                 should_hb = False
         except Exception:
             pass
-
     if not sections and not should_hb:
-        print("quiet"); return
+        print("[quiet]"); return
 
     hb = build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
                          news_events, dxy_change, volume_ratio, now, now_pkt,
-                         c_blocked=c_blocked)
+                         regime_val, long_ok, short_ok)
     sections.append(hb)
-
     send_tg("\n\n".join(sections))
     st["last_heartbeat"] = now.isoformat()
     save_state(st)
