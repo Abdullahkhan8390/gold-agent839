@@ -1,5 +1,41 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3774.01215,
+      "sl": 3782.01215,
+      "sl_initial": 3782.01215,
+      "tp1": 3766.01215,
+      "tp2": 3758.01215,
+      "risk": 8.0,
+      "why": "M15 reject EMA20",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 8.276255714285721,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [
+        "\u2705 Pullback entry (-0.6\u00d7ATR)"
+      ],
+      "tp1_full_close": true,
+      "tp_policy": "scalp (mean-reversion) \u2192 full exit @ TP1 (1R, no runner)",
+      "id": "S20261208013030",
+      "created_at": "2026-12-08T01:30:30.516784+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796693430,
+      "bias_snapshot": {
+        "m15": -0.3333333333333333,
+        "h1": -0.3333333333333333,
+        "h4": -0.3333333333333333,
+        "d1": -0.3333333333333333
+      },
+      "volume_at_entry": 0.4
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -2176,7 +2212,7 @@
     "breakeven": 17,
     "total_pips": 994.3
   },
-  "last_heartbeat": "2026-12-08T00:45:34.195700+00:00",
+  "last_heartbeat": "2026-12-08T01:30:30.516784+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
