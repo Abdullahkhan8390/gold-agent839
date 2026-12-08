@@ -28,7 +28,7 @@
       "id": "L20261208084521",
       "created_at": "2026-12-08T08:45:21.937885+00:00",
       "max_hours": 4,
-      "checked_until_ts": 1796719521,
+      "checked_until_ts": 1796721300,
       "bias_snapshot": {
         "m15": 1.0,
         "h1": 1.0,
