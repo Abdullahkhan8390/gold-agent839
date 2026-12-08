@@ -1,5 +1,44 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "LONG",
+      "entry": 3781.00423,
+      "sl": 3770.0417103571426,
+      "sl_initial": 3770.0417103571426,
+      "tp1": 3791.9667496428574,
+      "tp2": 3802.929269285715,
+      "risk": 10.962519642857387,
+      "why": "M15 pullback EMA20",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 109.6,
+      "atr_used": 6.801599285714376,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "target_hint": null,
+      "strategy_v": "12.0",
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "tp1_full_close": true,
+      "tp_policy": "weak vol 0.41x \u2192 full close TP1 \u00b7 BE@+20p",
+      "be_trigger_pips": 20.0,
+      "trail_lookback": 5,
+      "id": "L20261208084521",
+      "created_at": "2026-12-08T08:45:21.937885+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796719521,
+      "bias_snapshot": {
+        "m15": 1.0,
+        "h1": 1.0,
+        "h4": 1.0,
+        "d1": -0.3333333333333333,
+        "adx": 20.4
+      },
+      "volume_at_entry": 0.41
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
@@ -2297,7 +2336,7 @@
     "breakeven": 17,
     "total_pips": 1154.3
   },
-  "last_heartbeat": "2026-12-08T08:30:33.645923+00:00",
+  "last_heartbeat": "2026-12-08T08:45:21.937885+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
