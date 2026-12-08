@@ -108,7 +108,7 @@ def dxy_label(v):
 
 def volume_label(v):
     if v is None: return "N/A"
-    if v < VOLUME_DEAD: return f"{v:.2f}x (DEAD → signals blocked)"
+    if v < VOLUME_DEAD: return f"{v:.2f}x (DEAD → grade penalty)"
     if v < VOLUME_VERY_WEAK: return f"{v:.2f}x (VERY WEAK)"
     if v < VOLUME_WEAK_RATIO: return f"{v:.2f}x (WEAK)"
     if v < 1.3: return f"{v:.2f}x (NORMAL)"
