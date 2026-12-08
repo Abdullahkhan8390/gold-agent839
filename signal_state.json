@@ -1,41 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "intraday",
-      "side": "LONG",
-      "entry": 3777.43361,
-      "sl": 3765.43361,
-      "sl_initial": 3765.43361,
-      "tp1": 3789.43361,
-      "tp2": 3801.43361,
-      "risk": 12.0,
-      "why": "H1 pullback EMA20",
-      "hold": "4-24h",
-      "tf": "H1",
-      "sl_pips": 120.0,
-      "atr_used": 17.51144428571427,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [
-        "\u2705 Pullback entry (-0.5\u00d7ATR)"
-      ],
-      "tp1_full_close": true,
-      "tp_policy": "intraday (mean-reversion) \u2192 full exit @ TP1 (1R, no runner)",
-      "id": "L20261208041526",
-      "created_at": "2026-12-08T04:15:26.057042+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1796712300,
-      "bias_snapshot": {
-        "m15": 0.3333333333333333,
-        "h1": 1.0,
-        "h4": 1.0,
-        "d1": -0.3333333333333333
-      },
-      "volume_at_entry": null
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -2283,17 +2247,57 @@
       "exit_price": 3789.57631,
       "closed_at": "2026-12-08T04:15:26.057042+00:00",
       "age_hours": 1.5
+    },
+    {
+      "kind": "intraday",
+      "side": "LONG",
+      "entry": 3777.43361,
+      "sl": 3765.43361,
+      "sl_initial": 3765.43361,
+      "tp1": 3789.43361,
+      "tp2": 3801.43361,
+      "risk": 12.0,
+      "why": "H1 pullback EMA20",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 17.51144428571427,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [
+        "\u2705 Pullback entry (-0.5\u00d7ATR)"
+      ],
+      "tp1_full_close": true,
+      "tp_policy": "intraday (mean-reversion) \u2192 full exit @ TP1 (1R, no runner)",
+      "id": "L20261208041526",
+      "created_at": "2026-12-08T04:15:26.057042+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796712300,
+      "bias_snapshot": {
+        "m15": 0.3333333333333333,
+        "h1": 1.0,
+        "h4": 1.0,
+        "d1": -0.3333333333333333
+      },
+      "volume_at_entry": null,
+      "result": "WIN",
+      "pips": 120.0,
+      "exit_price": 3789.43361,
+      "closed_at": "2026-12-08T07:15:23.685929+00:00",
+      "age_hours": 3.0
     }
   ],
   "stats": {
-    "total": 70,
-    "wins": 23,
+    "total": 71,
+    "wins": 24,
     "losses": 29,
     "expired": 1,
     "breakeven": 17,
-    "total_pips": 1034.3
+    "total_pips": 1154.3
   },
-  "last_heartbeat": "2026-12-08T06:30:29.188766+00:00",
+  "last_heartbeat": "2026-12-08T07:15:23.685929+00:00",
   "last_c_warning": null,
   "last_abort": null
 }
