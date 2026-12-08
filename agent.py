@@ -1,32 +1,19 @@
 #!/usr/bin/env python3
-""" agent.py v12.0 — Systematic Framework + Structure SL + Trail + Advanced Setups
+""" agent.py v12.0 — Systematic Framework + Deriv primary data source
 
-v12.0 (MAJOR):
-  FRAMEWORK (every signal passes all gates):
-    1. REGIME   — H1 ADX > 20 (chop → no trade)
-    2. DIRECTION — H4 EMA50 ± 0.1 ATR (trend side only)
-    3. SETUP   — compression | base | trendline | pullback | breakout
-    4. TRIGGER — closed bar confirms
-    5. CHASE   — entry ≤ 0.7 ATR past reference level
-    6. SL      — structure (swing ± 0.5 ATR, 0.5–2.5 ATR range)
-    7. MANAGE  — BE at +20p → 5-bar swing trail (no hard BE at TP1)
-
-  NEW SETUPS:
-    * M5 compression breakout  → target = jahan se compression shuru hui
-    * M30 base buy / base drop → target = base height
-    * M15 trend line 3-touch   → diagonal break
-
-  FIXES:
-    - Structure SL (was: arbitrary pips, mid-candle)
-    - BE at +20p (was: hard BE only after TP1 → 24% BE disease)
-    - Structure trail after BE (was: nothing)
-    - Chase filter (was: fire on any move — late entry)
-    - H4 dir gate (was: bias sign, fuzzy)
-    - H1 ADX regime gate (was: no regime check)
-
-v11.5.3 preserved: hedge block, staleness, hybrid TP, hedge, DXY, news, gap.
+DATA SOURCE (v12.1 internal):
+  1. Deriv WebSocket  (primary — unlimited, real spot XAU/USD)
+  2. TwelveData       (fallback — 800/day free tier)
+  3. Yahoo Finance    (last resort)
 """
 import os, json, datetime, requests
+
+try:
+    import websocket as ws_client
+    HAS_WS = True
+except ImportError:
+    HAS_WS = False
+    print("[deriv] websocket-client not installed — pip install websocket-client")
 
 UTC = datetime.timezone.utc
 PKT = datetime.timezone(datetime.timedelta(hours=5))
@@ -64,19 +51,19 @@ KIND_HOLD_HOURS = {"scalp": 4, "intraday": 24, "reversal": 8}
 STRONG_VOL_RATIO = 1.3
 
 # ---- v12.0 constants ----
-ADX_CHOP = 20.0                # ADX < 20 = chop → no new trades
-DIR_EMA_BUFFER_ATR = 0.10       # price must be 0.1 ATR beyond H4 EMA50
-CHASE_MAX_ATR = 0.70            # entry must be ≤ 0.7 ATR past reference level
+ADX_CHOP = 20.0
+DIR_EMA_BUFFER_ATR = 0.10
+CHASE_MAX_ATR = 0.70
 STRUCT_LOOKBACK = 8
 STRUCT_BUFFER_ATR = 0.50
 STRUCT_MIN_ATR = 0.50
 STRUCT_MAX_ATR = 2.50
-BE_TRIGGER_PIPS = 20.0          # move SL to BE at +20 pips
+BE_TRIGGER_PIPS = 20.0
 TRAIL_LOOKBACK = 5
 TRAIL_BUFFER_ATR = 0.30
 COMPRESSION_BARS = 20
 COMPRESSION_MAX_ATR = 1.50
-COMPRESSION_BREAK_MIN = 0.10    # 0.1 ATR beyond range
+COMPRESSION_BREAK_MIN = 0.10
 BASE_BARS = 15
 BASE_MAX_ATR = 2.00
 BASE_MAX_BODY_ATR = 0.50
@@ -85,6 +72,12 @@ TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
 STRATEGY_V = "12.0"
+
+# ---- Deriv constants ----
+_DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
+               "1h": 3600, "4h": 14400, "1d": 86400}
+_DERIV_SYMBOL = "frxXAUUSD"
+_DERIV_CACHE = {}
 
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
@@ -145,6 +138,67 @@ def is_market_open(dt=None):
     if wd == 6: return hour >= SUN_OPEN_UTC
     if wd == 4: return hour < FRI_CLOSE_UTC
     return True
+
+
+# ==================== DERIV WEBSOCKET ====================
+def fetch_deriv(interval_name, count=500):
+    if not HAS_WS: return []
+    ck = (interval_name, count)
+    if ck in _DERIV_CACHE: return _DERIV_CACHE[ck]
+    gran = _DERIV_GRAN.get(interval_name)
+    if not gran: return []
+    app_id = os.environ.get("DERIV_APP_ID", "1089")
+    url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
+    end = int(datetime.datetime.now(UTC).timestamp())
+    try:
+        ws = ws_client.create_connection(url, timeout=20)
+        ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
+                           "adjust_start_time": 1,
+                           "count": min(count, 5000),
+                           "end": end,
+                           "granularity": gran,
+                           "style": "candles"}))
+        rows = []
+        for _ in range(10):
+            data = json.loads(ws.recv())
+            if "candles" in data:
+                rows = [{"t": int(c["epoch"]), "o": float(c["open"]),
+                         "h": float(c["high"]), "l": float(c["low"]),
+                         "c": float(c["close"])} for c in data["candles"]]
+                break
+            if "error" in data:
+                print(f"[deriv:{interval_name}] {data['error'].get('message','?')}")
+                break
+        ws.close()
+        _DERIV_CACHE[ck] = rows
+        if rows:
+            print(f"[deriv] {interval_name} · {len(rows)} bars")
+        return rows
+    except Exception as e:
+        print(f"[deriv:{interval_name}] {e}")
+        return []
+
+
+def fetch_deriv_tick():
+    if not HAS_WS: return None
+    app_id = os.environ.get("DERIV_APP_ID", "1089")
+    url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
+    end = int(datetime.datetime.now(UTC).timestamp())
+    try:
+        ws = ws_client.create_connection(url, timeout=15)
+        ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
+                           "style": "ticks", "count": 1, "end": end}))
+        for _ in range(5):
+            data = json.loads(ws.recv())
+            prices = (data.get("history") or {}).get("prices") or []
+            if prices:
+                ws.close()
+                return float(prices[-1])
+            if "error" in data: break
+        ws.close()
+    except Exception as e:
+        print(f"[deriv:tick] {e}")
+    return None
 
 
 # ==================== DATA FETCH ====================
@@ -301,7 +355,6 @@ def atr_last(hs, ls, cs, n=14):
     return sum(trs) / len(trs)
 
 def compute_adx(bars, period=14):
-    """Wilder's ADX. Returns ADX float."""
     if len(bars) < period * 2:
         return 0.0
     trs, pdm, mdm = [], [], []
@@ -337,7 +390,6 @@ def compute_adx(bars, period=14):
 def structure_sl(bars, side, entry, atr_val,
                  lookback=STRUCT_LOOKBACK, buffer=STRUCT_BUFFER_ATR,
                  min_atr=STRUCT_MIN_ATR, max_atr=STRUCT_MAX_ATR):
-    """Structure-based SL. Returns sl price or None (reject)."""
     if not bars or len(bars) < lookback or atr_val <= 0:
         return None
     recent = bars[-lookback:]
@@ -363,8 +415,6 @@ def structure_sl(bars, side, entry, atr_val,
 
 
 def get_direction(h4s):
-    """H4 EMA50 direction gate with buffer.
-    Returns (long_ok, short_ok)."""
     if not h4s or h4s.get("e50") is None or h4s.get("atr", 0) <= 0:
         return True, True
     price = h4s["price"]; e50 = h4s["e50"]; atr_val = h4s["atr"]
@@ -375,7 +425,6 @@ def get_direction(h4s):
 
 
 def not_chasing(side, entry, level, atr_val):
-    """Return True if entry is not chasing (within CHASE_MAX_ATR of level)."""
     if atr_val <= 0 or level is None:
         return False
     if side == "LONG":
@@ -387,7 +436,6 @@ def not_chasing(side, entry, level, atr_val):
 
 # ==================== v12.0 NEW: COMPRESSION ====================
 def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_ATR):
-    """Detect M5 compression. Returns dict or None."""
     if not bars or len(bars) < lookback + 10:
         return None
     recent = bars[-lookback:]
@@ -398,7 +446,6 @@ def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_
     range_atr = (high - low) / atr_val
     if range_atr > max_atr:
         return None
-    # Where compression started — wider swing before compression
     pre_end = len(bars) - lookback
     deeper = bars[max(0, pre_end - lookback):pre_end]
     if deeper:
@@ -414,7 +461,6 @@ def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_
 
 
 def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
-    """M5 compression break. Returns [(side, why, target_hint)]."""
     if not m5_bars or len(m5_bars) < 30:
         return []
     comp = detect_compression(m5_bars)
@@ -424,12 +470,10 @@ def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
     upper, lower = comp["upper"], comp["lower"]
     start_high, start_low = comp["start_high"], comp["start_low"]
     out = []
-    # Bullish break
     if long_ok and price > upper + COMPRESSION_BREAK_MIN * atr_val:
         if not_chasing("LONG", price, upper, atr_val):
             target = max(start_high, upper + (start_high - start_low) * 0.5)
             out.append(("LONG", f"M5 compression break > {upper:.2f} → target {target:.2f}", target))
-    # Bearish break
     if short_ok and price < lower - COMPRESSION_BREAK_MIN * atr_val:
         if not_chasing("SHORT", price, lower, atr_val):
             target = min(start_low, lower - (start_high - start_low) * 0.5)
@@ -440,7 +484,6 @@ def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
 # ==================== v12.0 NEW: M30 BASE ====================
 def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
                 max_body_atr=BASE_MAX_BODY_ATR):
-    """Detect M30 base (tight consolidation). Returns dict or None."""
     if not bars or len(bars) < lookback + 10:
         return None
     recent = bars[-lookback:]
@@ -461,7 +504,6 @@ def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
 
 
 def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
-    """M30 base buy / base drop. Returns [(side, why, target)]."""
     if not m30_bars or len(m30_bars) < 25:
         return []
     base = detect_base(m30_bars)
@@ -484,8 +526,6 @@ def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
 # ==================== v12.0 NEW: TREND LINE ====================
 def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
                      tol_atr=TRENDLINE_TOL_ATR, min_touches=TRENDLINE_MIN_TOUCHES):
-    """Detect diagonal trend line with >= min_touches pivots.
-    Returns {type, slope, level, touches, broke} or None."""
     if not bars or len(bars) < lookback:
         return None
     recent = bars[-lookback:]
@@ -500,7 +540,6 @@ def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
         if all(recent[i-j]["l"] > l for j in (1, 2)) and all(recent[i+j]["l"] > l for j in (1, 2)):
             piv_l.append((i, l))
     price = recent[-1]["c"]; n = len(recent)
-    # Resistance (descending)
     if len(piv_h) >= 2:
         best = None
         for a in range(len(piv_h)):
@@ -519,7 +558,6 @@ def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
                         if best is None or touches > best["touches"]:
                             best = cand
         if best: return best
-    # Support (ascending)
     if len(piv_l) >= 2:
         best = None
         for a in range(len(piv_l)):
@@ -542,7 +580,6 @@ def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
 
 
 def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
-    """M15 trend line 3-touch break. Returns [(side, why, target)]."""
     if not m15_bars or len(m15_bars) < 30:
         return []
     tl = detect_trendline(m15_bars)
@@ -555,7 +592,6 @@ def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
     out = []
     if tl["type"] == "resistance" and long_ok:
         if not_chasing("LONG", price, lvl, atr_val):
-            # Target: recent swing high above
             highs = [b["h"] for b in m15_bars[-30:]]
             target = max(highs) if highs else price + 2 * atr_val
             if target <= price: target = price + 2 * atr_val
@@ -571,7 +607,6 @@ def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
 
 # ==================== STATE / BUILD ====================
 def build(kind, tf, side, why, ref_atr=None, struct_bars=None, target_hint=None):
-    """v12.0 — structure SL, optional target_hint for TP2."""
     cfg = CFG[kind]; p = tf["price"]
     a = ref_atr if ref_atr else tf["atr"]
     if not (ATR_MIN <= a <= ATR_MAX):
@@ -608,7 +643,6 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None, target_hint=None)
 def find_scalp(m, hh, h4s, dd, long_ok, short_ok):
     if not m or len(m["_bars"]) < 25: return []
     if dd is None: return []
-    # D1 veto still applies
     long_ok = long_ok and dd["bias"] >= -D1_VETO_THRESHOLD
     short_ok = short_ok and dd["bias"] <= D1_VETO_THRESHOLD
     a = m["atr"]; p = m["price"]; rsi = m["rsi"]
@@ -666,7 +700,6 @@ def find_intraday(hh, h4s, dd, long_ok, short_ok):
 
 
 def find_reversal(m, hh, h4s, dd):
-    """Only at EXTREME exhaustion + H4/D1 confluence (rare)."""
     if not m or len(m["_bars"]) < 6: return []
     out = []
     if hh["rsi"] >= 82 and h4s["bias"] <= -0.5 and dd["bias"] <= -0.5:
@@ -678,6 +711,11 @@ def find_reversal(m, hh, h4s, dd):
 
 # ==================== TF / STATE ====================
 def derive_core_tfs():
+    raw = fetch_deriv("1h", 5000)
+    if raw and len(raw) >= 2000:
+        raw_c = closed_only(raw, 1.0)
+        return (raw_c[-500:], bucketed(raw_c, 4), bucketed(raw_c, 24),
+                f"Deriv 1h ({len(raw_c)})")
     raw = fetch_twelvedata("1h", 5000)
     if raw and len(raw) >= 4000:
         raw = closed_only(raw, 1.0)
@@ -689,6 +727,9 @@ def derive_core_tfs():
     return [], [], [], None
 
 def derive_m15():
+    raw = fetch_deriv("15m", 500)
+    if raw and len(raw) >= 60:
+        return closed_only(raw, 0.25), "Deriv 15m"
     raw = fetch_twelvedata("15min", 500)
     if raw and len(raw) >= 60:
         return closed_only(raw, 0.25), "TwelveData 15min"
@@ -698,6 +739,9 @@ def derive_m15():
     return [], None
 
 def derive_m30():
+    raw = fetch_deriv("30m", 500)
+    if raw and len(raw) >= 40:
+        return closed_only(raw, 0.5), "Deriv 30m"
     raw = fetch_twelvedata("30min", 500)
     if raw and len(raw) >= 40:
         return closed_only(raw, 0.5), "TwelveData 30min"
@@ -707,6 +751,9 @@ def derive_m30():
     return [], None
 
 def derive_m5():
+    raw = fetch_deriv("5m", 500)
+    if raw and len(raw) >= 80:
+        return closed_only(raw, 5/60), "Deriv 5m"
     raw = fetch_twelvedata("5min", 500)
     if raw and len(raw) >= 80:
         return closed_only(raw, 5/60), "TwelveData 5min"
@@ -746,6 +793,8 @@ def state(rows, label):
             "_bars": rows}
 
 def get_live_quote():
+    p = fetch_deriv_tick()
+    if p: return p, "Deriv"
     if os.environ.get("TWELVEDATA_KEY"):
         try:
             r = requests.get("https://api.twelvedata.com/price",
@@ -920,10 +969,6 @@ def circuit_breaker(st, now):
 
 # ==================== v12.0: OPEN TRADE MANAGER ====================
 def apply_tp_policy(sig, ctx):
-    """v12.0 — BE + trail applied to ALL. Policy decides full_close vs runner.
-    Reversal / weak-vol mean-reversion → full close @ TP1.
-    Everything else → 50% TP1 + runner (trail decides).
-    """
     vol = ctx.get("volume_ratio")
     kind = sig["kind"]
     w = (sig.get("why") or "").lower()
@@ -1000,7 +1045,6 @@ def check_open_signals(st, price, now, bars=None):
         if not sig.get("sl_initial"):
             sig["sl_initial"] = sl
 
-        # v12 migration: BE already on old — set be_moved
         if tp1_done and not sig.get("sl_moved_to_be"):
             sig["sl"] = entry; sig["sl_moved_to_be"] = True; sig["be_moved"] = True
             sl = entry
@@ -1010,7 +1054,6 @@ def check_open_signals(st, price, now, bars=None):
         expired_now = now.timestamp() >= expiry_ts
         hit = None; hit_exit = None
 
-        # Initialize trail window from historical bars
         recent_lows, recent_highs = [], []
         checked_ts = sig.get("checked_until_ts", int(created_ts))
         if bars:
@@ -1025,7 +1068,6 @@ def check_open_signals(st, price, now, bars=None):
                         and (b["t"] + M15_BAR_SECONDS) < now_ts
                         and (b["t"] + M15_BAR_SECONDS) <= expiry_ts]
             for bar in new_bars:
-                # v12: BE at +BE_TRIGGER_PIPS during bar
                 if is_v12 and not sig.get("be_moved"):
                     if side == "LONG" and bar["h"] >= entry + BE_TRIGGER_PIPS * PIP:
                         sig["sl"] = entry; sig["be_moved"] = True
@@ -1036,13 +1078,11 @@ def check_open_signals(st, price, now, bars=None):
                         sig["sl_moved_to_be"] = True; sl = entry
                         print(f"[BE] {sig.get('id','?')} SHORT bar-hit +{BE_TRIGGER_PIPS:.0f}p")
 
-                # v12: track recent swing for trail
                 recent_lows.append(bar["l"])
                 if len(recent_lows) > TRAIL_LOOKBACK: recent_lows.pop(0)
                 recent_highs.append(bar["h"])
                 if len(recent_highs) > TRAIL_LOOKBACK: recent_highs.pop(0)
 
-                # v12: trail update (only after BE)
                 if is_v12 and sig.get("be_moved") and len(recent_lows) >= TRAIL_LOOKBACK:
                     if side == "LONG":
                         t = min(recent_lows) - TRAIL_BUFFER_ATR * atr_ref
@@ -1054,7 +1094,6 @@ def check_open_signals(st, price, now, bars=None):
                             sig["sl"] = t; sl = t; sig["trail_active"] = True
 
                 bar_up = bar["c"] >= bar["o"]
-                # Long logic
                 if side == "LONG":
                     if bar_up:
                         if not tp1_done and bar["h"] >= tp1:
@@ -1084,7 +1123,7 @@ def check_open_signals(st, price, now, bars=None):
                             tp1_events.append(dict(sig))
                         if tp1_done and bar["h"] >= tp2:
                             hit = "TP2"; hit_exit = tp2; break
-                else:  # SHORT
+                else:
                     if not bar_up:
                         if not tp1_done and bar["l"] <= tp1:
                             if full_close:
@@ -1115,7 +1154,6 @@ def check_open_signals(st, price, now, bars=None):
                             hit = "TP2"; hit_exit = tp2; break
                 sig["checked_until_ts"] = bar["t"] + M15_BAR_SECONDS
 
-        # Spot checks (v12 BE + trail on live price)
         if is_v12 and hit is None:
             if not sig.get("be_moved"):
                 if side == "LONG" and price >= entry + BE_TRIGGER_PIPS * PIP:
@@ -1363,7 +1401,6 @@ def main():
         save_state(st); return
     print(f"[data] gap ${gap:.2f} (thr ${thr:.2f})")
 
-    # Fetch all timeframes
     m15, _ = derive_m15()
     m30, _ = derive_m30()
     m5, _ = derive_m5()
@@ -1385,16 +1422,13 @@ def main():
         if tf is not None: tf["price"] = live_p
     spot = live_p
 
-    # REGIME — H1 ADX
     regime_val = compute_adx(h1, 14)
     regime_ok = regime_val >= ADX_CHOP
     print(f"[regime] H1 ADX {regime_val:.0f} → {'TREND' if regime_ok else 'CHOP (no new trades)'}")
 
-    # DIRECTION — H4 EMA50
     long_ok, short_ok = get_direction(h4s)
     print(f"[dir] H4 EMA50 gate · LONG={long_ok} SHORT={short_ok}")
 
-    # Context filters
     news_events = fetch_news_events()
     news_ok, news_event = check_news_blackout(now, news_events)
     dxy_change = fetch_dxy_4h_change()
@@ -1404,7 +1438,6 @@ def main():
     print(f"[filters] news={format_news(news_ok, news_event, news_events, now)} "
           f"vol={volume_ratio} dxy={dxy_change}")
 
-    # Process open signals
     m15_bars = m["_bars"] if m else None
     resolved, still, tp1_events = check_open_signals(st, spot, now, bars=m15_bars)
     st["open_signals"] = still
@@ -1412,7 +1445,6 @@ def main():
         print(f"[result] {r['result']} {r['side']} @ {r['entry']:.2f} → "
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
-    # Safety gates
     gate = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
     volume_blocked = volume_ratio is not None and volume_ratio < VOLUME_DEAD
 
@@ -1424,10 +1456,8 @@ def main():
     elif volume_blocked:
         print(f"[scan] blocked — dead volume {volume_ratio:.2f}x")
     else:
-        # NEW v12 setups
         if m5:
             for side, why, tgt in find_compression_breakout(m5, h4s, long_ok, short_ok):
-                # Use M15 structure for SL (more reliable than M5)
                 b = build("scalp", m, side, why,
                           ref_atr=m15["atr"] if m else ref_atr,
                           struct_bars=m15_bars, target_hint=tgt)
@@ -1444,7 +1474,6 @@ def main():
                           struct_bars=m15_bars, target_hint=tgt)
                 if b: cands.append(("📏 TRENDLINE", "📏", b))
 
-        # Legacy (gated)
         if m:
             for side, why in find_scalp(m, hh, h4s, dd, long_ok, short_ok):
                 b = build("scalp", m, side, why, struct_bars=m15_bars)
@@ -1491,7 +1520,6 @@ def main():
 
     save_state(st)
 
-    # Notifications
     sections = []
     if to_fire:
         head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}\nADX {regime_val:.0f}"
