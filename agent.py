@@ -1449,7 +1449,7 @@ def main():
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
     gate = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
-    volume_blocked = volume_ratio is not None and volume_ratio < VOLUME_DEAD
+    volume_blocked = False  # v12.1: volume is grade penalty only (Asian session is quiet by nature)
 
     cands = []
     if not regime_ok:
