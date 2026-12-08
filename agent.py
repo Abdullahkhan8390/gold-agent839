@@ -78,6 +78,7 @@ _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
 _DERIV_SYMBOL = "frxXAUUSD"
 _DERIV_CACHE = {}
+_DERIV_FAILED = False
 
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
