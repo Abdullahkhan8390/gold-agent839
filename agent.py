@@ -142,8 +142,10 @@ def is_market_open(dt=None):
 
 
 # ==================== DERIV WEBSOCKET ====================
+
 def fetch_deriv(interval_name, count=500):
-    if not HAS_WS: return []
+    global _DERIV_FAILED
+    if not HAS_WS or _DERIV_FAILED: return []
     ck = (interval_name, count)
     if ck in _DERIV_CACHE: return _DERIV_CACHE[ck]
     gran = _DERIV_GRAN.get(interval_name)
@@ -152,7 +154,7 @@ def fetch_deriv(interval_name, count=500):
     url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
     end = int(datetime.datetime.now(UTC).timestamp())
     try:
-        ws = ws_client.create_connection(url, timeout=20)
+        ws = ws_client.create_connection(url, timeout=8)
         ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
                            "adjust_start_time": 1,
                            "count": min(count, 5000),
@@ -176,17 +178,18 @@ def fetch_deriv(interval_name, count=500):
             print(f"[deriv] {interval_name} · {len(rows)} bars")
         return rows
     except Exception as e:
-        print(f"[deriv:{interval_name}] {e}")
+        print(f"[deriv] {type(e).__name__} — unreachable from this host, using fallback")
+        _DERIV_FAILED = True
         return []
-
-
+                                                          
 def fetch_deriv_tick():
-    if not HAS_WS: return None
+    global _DERIV_FAILED
+    if not HAS_WS or _DERIV_FAILED: return None
     app_id = os.environ.get("DERIV_APP_ID", "1089")
     url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
     end = int(datetime.datetime.now(UTC).timestamp())
     try:
-        ws = ws_client.create_connection(url, timeout=15)
+        ws = ws_client.create_connection(url, timeout=8)
         ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
                            "style": "ticks", "count": 1, "end": end}))
         for _ in range(5):
@@ -197,10 +200,9 @@ def fetch_deriv_tick():
                 return float(prices[-1])
             if "error" in data: break
         ws.close()
-    except Exception as e:
-        print(f"[deriv:tick] {e}")
+    except Exception:
+        _DERIV_FAILED = True
     return None
-
 
 # ==================== DATA FETCH ====================
 def fetch(interval, rng, symbol="GC=F", use_periods=False, server="query1"):
