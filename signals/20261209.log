@@ -376,3 +376,25 @@
 
 === 2026-12-09T19:15:31.735018+00:00 ===
 ⚠️ ABORT — gap $60.02 > $31.70
+
+
+=== 2026-12-09T19:45:32.619066+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-10 00:45 PKT
+💰 Spot: 3764.21
+
+📊 Market:
+ H1 RSI 52 · ATR $15.85 · ADX 18 (CHOP)
+ Bias: M15 -1.00 · H1 +1.00 · H4 +1.00 · D1 -0.33
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: 🚫 BLACKOUT — FOMC Press Conference 15min ago
+ DXY 4h: +0.36% (USD firm → Gold mild bearish)
+ Volume: N/A
+
+🔓 OPEN: 0
+
+📊 STATS (72)
+ W:24 L:29 BE:18 Exp:1 · Win 45% · +1154p
+ PF:1.47 · RF:1.97 · MaxDD:587p
