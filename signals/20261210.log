@@ -477,3 +477,19 @@ ADX 18
 📊 STATS (78)
  W:26 L:30 BE:21 Exp:1 · Win 46% · +1274p
  PF:1.50 · RF:2.17 · MaxDD:587p
+
+
+=== 2026-12-10T15:00:51.988649+00:00 ===
+🥇 GOLD — 2026-12-10 20:00 PKT
+Spot: 3766.34
+ADX 17
+
+⚡ SCALP [B]
+🟢 BUY @ 3766.34 [⚠️ B · 75]
+ SL: 3758.34 (80p / $8.00) · clamped 151p→80p
+ TP1: 3774.34 (1.0R · 50%+trail)
+ TP2: 3775.94 (1.2R · trail)
+ Why: M15 pullback EMA20
+ Manage: BE@+50p → 5-bar trail
+ ATR: 19.33 · Hold: 30m-4h · M15
+ ⚠️ DXY +0.42%
