@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-""" agent.py v12.2 — Systematic Framework + Deriv primary data source
+""" agent.py v12.3 — Systematic Framework + Diagnostic Mode
 
-v12.2 CHANGES:
-  - ADX no longer gates scan (info only) — high-vol regimes now tradeable
-  - New finders: trend continuation + S/R break (no ADX needed)
-  - Reversal now fires on EXTREME RSI alone (counter-bias fade)
-  - RSI entry caps: LONG < 82, SHORT > 18 (was 70/30 rigid)
-  - Structure SL: capped fallback instead of reject (no more silent drops)
-  - Dynamic SL cap: min(150p, 1.5×ATR) up to 300p hard limit
+v12.3 CHANGES:
+  - Diagnostic prints [diag] for EVERY finder (compression/base/trendline/
+    trend-cont/S-R/reversal) — see exactly what was checked
+  - Shadow log: C-grade setups saved to signals/shadow_YYYYMMDD.log
+  - Volume source labelled (Yahoo GC=F) + note in heartbeat
+  - Deriv retry attempts counter shown
+  - All v12.2 logic intact (ADX info-only, alts active, RSI 82/18, SL cap)
 
 DATA SOURCE:
-  1. Deriv WebSocket  (primary — unlimited)
+  1. Deriv WebSocket  (primary)
   2. TwelveData       (fallback)
-  3. Yahoo Finance    (last resort)
+  3. Yahoo Finance    (last resort — volume unreliable off-hours)
 """
 import os, json, datetime, requests
 
@@ -61,7 +61,7 @@ STRONG_VOL_RATIO = 1.3
 # ---- v12.0 constants ----
 ADX_CHOP = 17.0
 
-# ---- v12.2 ALTERNATIVES: ADX no longer gates scan ----
+# ---- v12.2 ALTERNATIVES ----
 RSI_ENTRY_MAX_LONG  = 82.0
 RSI_ENTRY_MIN_SHORT = 18.0
 RSI_EXTREME_HIGH    = 82.0
@@ -91,7 +91,7 @@ BASE_BREAK_MIN = 0.10
 TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
-STRATEGY_V = "12.2"
+STRATEGY_V = "12.3"
 
 # ---- Deriv constants ----
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
@@ -99,6 +99,8 @@ _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
 _DERIV_SYMBOL = "frxXAUUSD"
 _DERIV_CACHE = {}
 _DERIV_FAILED = False
+_DERIV_ATTEMPT = 0
+_DERIV_MAX_ATTEMPT = 2
 
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
@@ -163,8 +165,9 @@ def is_market_open(dt=None):
 
 # ==================== DERIV WEBSOCKET ====================
 def fetch_deriv(interval_name, count=500):
-    global _DERIV_FAILED
-    if not HAS_WS or _DERIV_FAILED: return []
+    global _DERIV_FAILED, _DERIV_ATTEMPT
+    if not HAS_WS: return []
+    if _DERIV_ATTEMPT >= _DERIV_MAX_ATTEMPT: return []
     ck = (interval_name, count)
     if ck in _DERIV_CACHE: return _DERIV_CACHE[ck]
     gran = _DERIV_GRAN.get(interval_name)
@@ -172,6 +175,7 @@ def fetch_deriv(interval_name, count=500):
     app_id = os.environ.get("DERIV_APP_ID", "1089")
     url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
     end = int(datetime.datetime.now(UTC).timestamp())
+    _DERIV_ATTEMPT += 1
     try:
         ws = ws_client.create_connection(url, timeout=8)
         ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
@@ -187,6 +191,7 @@ def fetch_deriv(interval_name, count=500):
                 rows = [{"t": int(c["epoch"]), "o": float(c["open"]),
                          "h": float(c["high"]), "l": float(c["low"]),
                          "c": float(c["close"])} for c in data["candles"]]
+                _DERIV_FAILED = False
                 break
             if "error" in data:
                 print(f"[deriv:{interval_name}] {data['error'].get('message','?')}")
@@ -197,16 +202,19 @@ def fetch_deriv(interval_name, count=500):
             print(f"[deriv] {interval_name} · {len(rows)} bars")
         return rows
     except Exception as e:
-        print(f"[deriv] {type(e).__name__} — unreachable from this host, using fallback")
+        print(f"[deriv] attempt {_DERIV_ATTEMPT}/{_DERIV_MAX_ATTEMPT} "
+              f"{type(e).__name__} — using fallback")
         _DERIV_FAILED = True
         return []
 
 def fetch_deriv_tick():
-    global _DERIV_FAILED
-    if not HAS_WS or _DERIV_FAILED: return None
+    global _DERIV_FAILED, _DERIV_ATTEMPT
+    if not HAS_WS: return None
+    if _DERIV_ATTEMPT >= _DERIV_MAX_ATTEMPT: return None
     app_id = os.environ.get("DERIV_APP_ID", "1089")
     url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
     end = int(datetime.datetime.now(UTC).timestamp())
+    _DERIV_ATTEMPT += 1
     try:
         ws = ws_client.create_connection(url, timeout=8)
         ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
@@ -216,6 +224,7 @@ def fetch_deriv_tick():
             prices = (data.get("history") or {}).get("prices") or []
             if prices:
                 ws.close()
+                _DERIV_FAILED = False
                 return float(prices[-1])
             if "error" in data: break
         ws.close()
@@ -332,6 +341,8 @@ def fetch_dxy_4h_change():
         return None
 
 def fetch_gc_volume_ratio():
+    """Volume from Yahoo GC=F. NOTE: unreliable off-hours (Asia/early morning).
+    When Deriv WS works, consider switching to Deriv tick volume in future."""
     try:
         j = fetch("1h", "5d", "GC=F")
         res = (j.get("chart") or {}).get("result") or [{}]
@@ -408,7 +419,7 @@ def compute_adx(bars, period=14):
     return adx
 
 
-# ==================== v12.2: STRUCTURE SL (fallback cap, no reject) ====================
+# ==================== STRUCTURE SL ====================
 def structure_sl(bars, side, entry, atr_val,
                  lookback=STRUCT_LOOKBACK, buffer=STRUCT_BUFFER_ATR,
                  min_atr=STRUCT_MIN_ATR, max_atr=STRUCT_MAX_ATR):
@@ -630,9 +641,8 @@ def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
     return out
 
 
-# ==================== v12.2 NEW: TREND CONTINUATION ====================
+# ==================== TREND CONTINUATION ====================
 def find_trend_continuation(m15, dd, long_ok, short_ok):
-    """N-bar momentum continuation — works in high ATR, no ADX needed."""
     if not m15 or len(m15["_bars"]) < 15: return []
     bars = m15["_bars"]; p = m15["price"]; a = m15["atr"]; rsi = m15["rsi"]
     if a <= 0: return []
@@ -654,9 +664,8 @@ def find_trend_continuation(m15, dd, long_ok, short_ok):
     return out
 
 
-# ==================== v12.2 NEW: S/R BREAK ====================
+# ==================== S/R BREAK ====================
 def find_sr_break(m15, dd, long_ok, short_ok):
-    """Simple 20-bar S/R break — no compression required."""
     if not m15 or len(m15["_bars"]) < 25: return []
     bars = m15["_bars"]; p = m15["price"]; a = m15["atr"]; rsi = m15["rsi"]
     if a <= 0: return []
@@ -672,6 +681,77 @@ def find_sr_break(m15, dd, long_ok, short_ok):
         if not_chasing("SHORT", p, lo20, a):
             out.append(("SHORT", f"M15 S/R break < {lo20:.2f} (RSI {rsi:.0f})"))
     return out
+
+
+# ==================== DIAGNOSTICS (v12.3) ====================
+def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
+    """Print WHY each finder did or didn't produce a signal."""
+    print("───── DIAGNOSTIC ─────")
+    m15_bars = m["_bars"] if m else None
+
+    # 1. Compression
+    if m5 and len(m5) >= 30:
+        comp = detect_compression(m5)
+        if comp:
+            print(f"[diag-comp]   ✓ range_atr={comp['range_atr']:.2f} "
+                  f"(≤{COMPRESSION_MAX_ATR}) upper={comp['upper']:.2f} lower={comp['lower']:.2f}")
+        else:
+            print(f"[diag-comp]   ✗ no 20-bar tight range on M5")
+    else:
+        print(f"[diag-comp]   ✗ insufficient M5 bars")
+
+    # 2. Base
+    if m30 and len(m30) >= 25:
+        base = detect_base(m30)
+        if base:
+            print(f"[diag-base]   ✓ range_atr={base['range_atr']:.2f} "
+                  f"body_atr={base['avg_body_atr']:.2f} upper={base['upper']:.2f}")
+        else:
+            print(f"[diag-base]   ✗ no tight base on M30")
+    else:
+        print(f"[diag-base]   ✗ insufficient M30 bars")
+
+    # 3. Trendline
+    if m15_bars:
+        tl = detect_trendline(m15_bars)
+        if tl:
+            broke_str = "BROKE ✓" if tl["broke"] else "no break"
+            print(f"[diag-tl]     ✓ {tl['type']} touches={tl['touches']} "
+                  f"level={tl['level']:.2f} {broke_str}")
+        else:
+            print(f"[diag-tl]     ✗ no trendline with ≥{TRENDLINE_MIN_TOUCHES} touches")
+
+    # 4. Trend continuation
+    if m and len(m["_bars"]) >= 15:
+        n = TREND_CONT_BARS
+        last_n = m["_bars"][-(n+1):-1]
+        bulls = sum(1 for b in last_n if b["c"] > b["o"])
+        bears = n - bulls
+        net = last_n[-1]["c"] - last_n[0]["o"]
+        need = TREND_CONT_MIN_NET * m["atr"]
+        print(f"[diag-cont]   bulls={bulls}/{n} bears={bears}/{n} "
+              f"net=${net:+.2f} (need ±${need:.2f}) RSI={m['rsi']:.0f}")
+
+    # 5. S/R break
+    if m15_bars and len(m15_bars) >= 25:
+        hi20 = max(b["h"] for b in m15_bars[-21:-1])
+        lo20 = min(b["l"] for b in m15_bars[-21:-1])
+        gap_up = spot - hi20
+        gap_dn = lo20 - spot
+        need_a = SR_BREAK_MIN_ATR * m["atr"]
+        print(f"[diag-sr]     hi20={hi20:.2f} lo20={lo20:.2f} "
+              f"price={spot:.2f} | breakout need >{need_a:.2f}×ATR "
+              f"(gap_up=${gap_up:+.2f} gap_dn=${gap_dn:+.2f})")
+
+    # 6. Reversal
+    if hh:
+        print(f"[diag-rev]    H1 RSI={hh['rsi']:.0f} "
+              f"(need ≥{RSI_EXTREME_HIGH:.0f} for SHORT or ≤{RSI_EXTREME_LOW:.0f} for LONG)")
+
+    # 7. Direction gates
+    print(f"[diag-dir]    long_ok={long_ok} short_ok={short_ok} "
+          f"D1_bias={dd['bias']:+.2f} (veto threshold ±{D1_VETO_THRESHOLD})")
+    print("──────────────────────")
 
 
 # ==================== STATE / BUILD ====================
@@ -780,7 +860,6 @@ def find_intraday(hh, h4s, dd, long_ok, short_ok):
 
 
 def find_reversal(m, hh, h4s, dd):
-    """v12.2: fires on EXTREME RSI alone — counter-bias fade allowed."""
     if not m or len(m["_bars"]) < 6: return []
     out = []
     if hh["rsi"] >= RSI_EXTREME_HIGH:
@@ -932,7 +1011,6 @@ def check_h1_staleness(h1, now_utc):
 def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
     score = 100; notes = []
 
-    # v12.2: counter-bias fade cap at B
     if "counter-bias" in sig.get("why", "").lower():
         score = min(score, 79)
         notes.append("⚖️ Counter-bias fade — reduce size")
@@ -977,6 +1055,24 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
 
     grade = "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
     return grade, score, notes
+
+
+# ==================== SHADOW LOG (v12.3) ====================
+def shadow_log(sig, notes, now):
+    """Save C/D grade setups for review — see what got filtered."""
+    try:
+        os.makedirs("signals", exist_ok=True)
+        fn = f"signals/shadow_{now.strftime('%Y%m%d')}.log"
+        line = (f"\n=== {now.isoformat()} ===\n"
+                f"  {sig['side']} @ {sig['entry']:.2f} [{sig.get('grade','?')} "
+                f"score={sig.get('score','?')}]\n"
+                f"  SL {sig['sl']:.2f} · TP1 {sig['tp1']:.2f} · TP2 {sig['tp2']:.2f}\n"
+                f"  Why: {sig['why']}\n"
+                f"  Notes: {' | '.join(notes) if notes else 'none'}\n")
+        with open(fn, "a") as f:
+            f.write(line)
+    except Exception as e:
+        print(f"[shadow] {e}")
 
 
 # ==================== STATE MGMT ====================
@@ -1135,7 +1231,7 @@ def check_open_signals(st, price, now, bars=None):
         tp1 = sig["tp1"]; tp2 = sig["tp2"]; risk = sig["risk"]
         tp1_done = sig.get("tp1_hit", False)
         full_close = sig.get("tp1_full_close", False)
-        is_v12 = sig.get("strategy_v") == STRATEGY_V
+        is_v12 = sig.get("strategy_v", "").startswith("12.")
         atr_ref = sig.get("atr_used", 10.0)
 
         if not sig.get("sl_initial"):
@@ -1332,7 +1428,6 @@ def filter_cooldown(cands, st):
         if open_sides and sig["side"] not in open_sides: continue
         seen.add(k); out.append((name, emoji, sig))
 
-    # v12.2: dynamic SL cap — min(150p baseline, 1.5×ATR) up to 300p hard limit
     def _max_sl(s):
         a = s.get("atr_used", 10.0)
         return max(MAX_SL_PIPS, min(MAX_SL_PIPS_HARD,
@@ -1431,9 +1526,13 @@ def send_tg(text):
 
 # ==================== HEARTBEAT ====================
 def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
-                    dxy, vol, now, now_pkt, regime_val, long_ok, short_ok):
+                    dxy, vol, now, now_pkt, regime_val, long_ok, short_ok,
+                    live_src=None):
     has_open = len(st["open_signals"]) > 0
     mode = "TREND" if regime_val >= ADX_CHOP else "CHOP → alts"
+    vol_src = ""
+    if vol is not None:
+        vol_src = " (Yahoo GC=F)"
     lines = [f"{'🔓' if has_open else '⏸'} GOLD — {'Active' if has_open else 'No position'}",
              f"⏰ {now_pkt}", f"💰 Spot: {spot:.2f}", "",
              "📊 Market:",
@@ -1450,7 +1549,9 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
     lines.append("🔍 Filters:")
     lines.append(f" News: {format_news(news_ok, news_event, news_events, now)}")
     lines.append(f" DXY 4h: {dxy_label(dxy)}")
-    lines.append(f" Volume: {volume_label(vol)}")
+    lines.append(f" Volume: {volume_label(vol)}{vol_src}")
+    if live_src:
+        lines.append(f" Source: {live_src}")
     lines.append("")
     if st["open_signals"]:
         lines.append(f"🔓 OPEN ({len(st['open_signals'])})")
@@ -1472,7 +1573,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
 
 # ==================== MAIN ====================
 def main():
-    print(f"=== agent.py v{STRATEGY_V} · Systematic Framework ===")
+    print(f"=== agent.py v{STRATEGY_V} · Systematic Framework (Diagnostic) ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
     if not is_market_open(now):
@@ -1505,7 +1606,7 @@ def main():
         if should_notify_abort(st, "gap", now):
             send_tg(f"⚠️ ABORT — {reason}")
         save_state(st); return
-    print(f"[data] gap ${gap:.2f} (thr ${thr:.2f})")
+    print(f"[data] gap ${gap:.2f} (thr ${thr:.2f}) · core_src={core_src}")
 
     m15, _ = derive_m15()
     m30, _ = derive_m30()
@@ -1545,6 +1646,9 @@ def main():
     print(f"[filters] news={format_news(news_ok, news_event, news_events, now)} "
           f"vol={volume_ratio} dxy={dxy_change}")
 
+    # ---- DIAGNOSTIC: ALWAYS PRINT ----
+    diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd)
+
     m15_bars = m["_bars"] if m else None
     resolved, still, tp1_events = check_open_signals(st, spot, now, bars=m15_bars)
     st["open_signals"] = still
@@ -1553,15 +1657,12 @@ def main():
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
     gate = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
-    volume_blocked = False  # v12.2: volume is grade penalty only
+    volume_blocked = False
 
     cands = []
     if gate:
         print(f"[scan] blocked — {gate}")
-    elif volume_blocked:
-        print(f"[scan] blocked — dead volume {volume_ratio:.2f}x")
     else:
-        # v12.2: ADX no longer gates scan — alternatives always available
         if m5:
             for side, why, tgt in find_compression_breakout(m5, h4s, long_ok, short_ok):
                 b = build("scalp", m, side, why,
@@ -1579,7 +1680,6 @@ def main():
                 b = build("intraday", m, side, why,
                           struct_bars=m15_bars, target_hint=tgt)
                 if b: cands.append(("📏 TRENDLINE", "📏", b))
-            # v12.2 NEW alternatives
             for side, why in find_trend_continuation(m, dd, long_ok, short_ok):
                 b = build("scalp", m, side, why, struct_bars=m15_bars)
                 if b: cands.append(("📈 TREND CONT", "📈", b))
@@ -1613,6 +1713,10 @@ def main():
 
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
     c_blocked = [(n, e, s) for n, e, s, g in graded if g == "C"]
+
+    # Shadow log for C-grade (visibility)
+    for name, emoji, sig in c_blocked:
+        shadow_log(sig, sig.get("filter_notes"), now)
 
     if to_fire:
         for name, emoji, sig in to_fire:
@@ -1659,7 +1763,7 @@ def main():
 
     hb = build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
                          news_events, dxy_change, volume_ratio, now, now_pkt,
-                         regime_val, long_ok, short_ok)
+                         regime_val, long_ok, short_ok, live_src=live_src)
     sections.append(hb)
     send_tg("\n\n".join(sections))
     st["last_heartbeat"] = now.isoformat()
