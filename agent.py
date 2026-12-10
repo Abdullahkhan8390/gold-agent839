@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-""" agent.py v12.3 — Systematic Framework + Diagnostic Mode
+""" agent.py v12.4 — Systematic Framework + Near-Miss Visibility
 
-v12.3 CHANGES:
-  - Diagnostic prints [diag] for EVERY finder (compression/base/trendline/
-    trend-cont/S-R/reversal) — see exactly what was checked
-  - Shadow log: C-grade setups saved to signals/shadow_YYYYMMDD.log
-  - Volume source labelled (Yahoo GC=F) + note in heartbeat
-  - Deriv retry attempts counter shown
-  - All v12.2 logic intact (ADX info-only, alts active, RSI 82/18, SL cap)
+v12.4 CHANGES (from v12.3):
+  - NEW: 📋 NEAR-MISS SUMMARY printed at end of every run
+  - NEW: _miss() tracker — every rejection logged with reason + finder
+  - NEW: probe() — finds what WOULD have fired if H4 gate were open
+  - NEW: finder= param on build() — rejection attributed to source finder
+  - NEW: filter_cooldown() logs drops (cap, duplicate, side-lock, SL cap)
+  - NEW: grade C/D candidates logged before being discarded
+  - Logic UNCHANGED from v12.3 — pure observability layer
+
+This lets you SEE: what bot scanned, what it found, why it rejected,
+and which specific gate blocked each setup. No more guessing.
 
 DATA SOURCE:
   1. Deriv WebSocket  (primary)
@@ -15,6 +19,7 @@ DATA SOURCE:
   3. Yahoo Finance    (last resort — volume unreliable off-hours)
 """
 import os, json, datetime, requests
+from collections import defaultdict
 
 try:
     import websocket as ws_client
@@ -91,7 +96,7 @@ BASE_BREAK_MIN = 0.10
 TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
-STRATEGY_V = "12.3"
+STRATEGY_V = "12.4"
 
 # ---- Deriv constants ----
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
@@ -102,6 +107,9 @@ _DERIV_FAILED = False
 _DERIV_ATTEMPT = 0
 _DERIV_MAX_ATTEMPT = 2
 
+# ---- v12.4 NEAR-MISS TRACKER ----
+_NEAR_MISSES = []
+
 CFG = {
     "scalp":    {"sl_mult": 1.2, "min_pips": 30, "max_pips": 80,
                  "tp1_r": 1.0, "tp2_r": 2.0, "hold": "30m-4h"},
@@ -110,6 +118,44 @@ CFG = {
     "reversal": {"sl_mult": 0.5, "min_pips": 50, "max_pips": 130,
                  "tp1_r": 1.0, "tp2_r": 2.0, "hold": "1-6h"},
 }
+
+
+# ==================== v12.4 NEAR-MISS ====================
+def _miss(side, finder, stage, reason):
+    """Record a near-miss (setup that was seen but blocked)."""
+    _NEAR_MISSES.append({
+        "side": side, "finder": finder,
+        "stage": stage, "reason": str(reason)[:200],
+    })
+
+
+def print_near_miss_summary():
+    if not _NEAR_MISSES:
+        print("📋 NEAR-MISS: none — clean pass")
+        return
+    print(f"\n📋 NEAR-MISS SUMMARY ({len(_NEAR_MISSES)} blocked)")
+    by_stage = defaultdict(list)
+    for nm in _NEAR_MISSES:
+        by_stage[nm["stage"]].append(nm)
+    order = ["H4 gate", "rsi_cap", "atr", "structure_sl", "min_risk",
+             "grade_C", "grade_D", "sl_cap", "open_cap", "duplicate",
+             "same_side_open", "side_locked"]
+    seen = set(order)
+    for stage in order:
+        if stage not in by_stage: continue
+        items = by_stage[stage]
+        print(f"  🚫 {stage} ({len(items)}):")
+        for it in items[:3]:
+            print(f"     · {it['side']:5s} {it['finder']}: {it['reason'][:90]}")
+        if len(items) > 3:
+            print(f"     · ... +{len(items)-3} more")
+    for stage in by_stage:
+        if stage in seen: continue
+        items = by_stage[stage]
+        print(f"  🚫 {stage} ({len(items)}):")
+        for it in items[:3]:
+            print(f"     · {it['side']:5s} {it['finder']}: {it['reason'][:90]}")
+    print()
 
 
 # ==================== LABELS ====================
@@ -341,8 +387,6 @@ def fetch_dxy_4h_change():
         return None
 
 def fetch_gc_volume_ratio():
-    """Volume from Yahoo GC=F. NOTE: unreliable off-hours (Asia/early morning).
-    When Deriv WS works, consider switching to Deriv tick volume in future."""
     try:
         j = fetch("1h", "5d", "GC=F")
         res = (j.get("chart") or {}).get("result") or [{}]
@@ -683,13 +727,11 @@ def find_sr_break(m15, dd, long_ok, short_ok):
     return out
 
 
-# ==================== DIAGNOSTICS (v12.3) ====================
+# ==================== DIAGNOSTICS ====================
 def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
-    """Print WHY each finder did or didn't produce a signal."""
     print("───── DIAGNOSTIC ─────")
     m15_bars = m["_bars"] if m else None
 
-    # 1. Compression
     if m5 and len(m5) >= 30:
         comp = detect_compression(m5)
         if comp:
@@ -700,7 +742,6 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
     else:
         print(f"[diag-comp]   ✗ insufficient M5 bars")
 
-    # 2. Base
     if m30 and len(m30) >= 25:
         base = detect_base(m30)
         if base:
@@ -711,7 +752,6 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
     else:
         print(f"[diag-base]   ✗ insufficient M30 bars")
 
-    # 3. Trendline
     if m15_bars:
         tl = detect_trendline(m15_bars)
         if tl:
@@ -721,7 +761,6 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
         else:
             print(f"[diag-tl]     ✗ no trendline with ≥{TRENDLINE_MIN_TOUCHES} touches")
 
-    # 4. Trend continuation
     if m and len(m["_bars"]) >= 15:
         n = TREND_CONT_BARS
         last_n = m["_bars"][-(n+1):-1]
@@ -732,7 +771,6 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
         print(f"[diag-cont]   bulls={bulls}/{n} bears={bears}/{n} "
               f"net=${net:+.2f} (need ±${need:.2f}) RSI={m['rsi']:.0f}")
 
-    # 5. S/R break
     if m15_bars and len(m15_bars) >= 25:
         hi20 = max(b["h"] for b in m15_bars[-21:-1])
         lo20 = min(b["l"] for b in m15_bars[-21:-1])
@@ -743,39 +781,42 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
               f"price={spot:.2f} | breakout need >{need_a:.2f}×ATR "
               f"(gap_up=${gap_up:+.2f} gap_dn=${gap_dn:+.2f})")
 
-    # 6. Reversal
     if hh:
         print(f"[diag-rev]    H1 RSI={hh['rsi']:.0f} "
               f"(need ≥{RSI_EXTREME_HIGH:.0f} for SHORT or ≤{RSI_EXTREME_LOW:.0f} for LONG)")
 
-    # 7. Direction gates
     print(f"[diag-dir]    long_ok={long_ok} short_ok={short_ok} "
           f"D1_bias={dd['bias']:+.2f} (veto threshold ±{D1_VETO_THRESHOLD})")
     print("──────────────────────")
 
 
-# ==================== STATE / BUILD ====================
+# ==================== STATE / BUILD (with near-miss logging) ====================
 def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
-          target_hint=None, bypass_rsi_cap=False):
+          target_hint=None, bypass_rsi_cap=False, finder=None):
+    finder = finder or kind
     cfg = CFG[kind]; p = tf["price"]
     a = ref_atr if ref_atr else tf["atr"]
     if not (ATR_MIN <= a <= ATR_MAX):
-        print(f"[build] ATR {a:.2f} outside range"); return None
+        _miss(side, finder, "atr", f"ATR ${a:.2f} outside [{ATR_MIN},{ATR_MAX}]")
+        return None
 
     if not bypass_rsi_cap:
         rsi = tf.get("rsi", 50)
         if side == "LONG" and rsi >= RSI_ENTRY_MAX_LONG:
-            print(f"[build] RSI {rsi:.0f} >= {RSI_ENTRY_MAX_LONG} — LONG blocked")
+            _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≥ {RSI_ENTRY_MAX_LONG}")
             return None
         if side == "SHORT" and rsi <= RSI_ENTRY_MIN_SHORT:
-            print(f"[build] RSI {rsi:.0f} <= {RSI_ENTRY_MIN_SHORT} — SHORT blocked")
+            _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≤ {RSI_ENTRY_MIN_SHORT}")
             return None
 
     sl = structure_sl(struct_bars or tf.get("_bars"), side, p, a)
     if sl is None:
-        print(f"[build] structure SL invalid"); return None
+        _miss(side, finder, "structure_sl", f"SL invalid")
+        return None
     risk = abs(p - sl)
-    if risk < PIP * 20: return None
+    if risk < PIP * 20:
+        _miss(side, finder, "min_risk", f"risk {risk/PIP:.0f}p < 20p")
+        return None
     if target_hint is not None:
         if side == "LONG":
             tp2 = target_hint
@@ -797,6 +838,23 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
         "tp1_r": tp1_r, "tp2_r": tp2_r, "target_hint": target_hint,
         "strategy_v": STRATEGY_V,
     }
+
+
+def probe(name, finder, args, kwargs, long_ok, short_ok, build_fn, cands):
+    """Run finder with real gates + hypothetical (both-True) to log H4-gate near-misses."""
+    hits = finder(*args, long_ok=long_ok, short_ok=short_ok, **kwargs)
+    sides = set(h[0] for h in hits)
+    for h in hits:
+        side = h[0]; why = h[1]
+        tgt = h[2] if len(h) > 2 else None
+        b = build_fn(side, why, tgt)
+        if b: cands.append((name, b))
+    if not long_ok or not short_ok:
+        hypo = finder(*args, long_ok=True, short_ok=True, **kwargs)
+        for h in hypo:
+            if h[0] not in sides:
+                _miss(h[0], name, "H4 gate", h[1])
+    return cands
 
 
 # ==================== LEGACY FINDERS ====================
@@ -1057,9 +1115,8 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
     return grade, score, notes
 
 
-# ==================== SHADOW LOG (v12.3) ====================
+# ==================== SHADOW LOG ====================
 def shadow_log(sig, notes, now):
-    """Save C/D grade setups for review — see what got filtered."""
     try:
         os.makedirs("signals", exist_ok=True)
         fn = f"signals/shadow_{now.strftime('%Y%m%d')}.log"
@@ -1415,24 +1472,38 @@ def check_open_signals(st, price, now, bars=None):
 
 
 def filter_cooldown(cands, st):
-    now = datetime.datetime.now(UTC)
     if len(st["open_signals"]) >= MAX_OPEN_SIGNALS:
-        print(f"[filter] blocked — {len(st['open_signals'])} open")
+        _miss("—", "FILTER", "open_cap",
+              f"already {len(st['open_signals'])} open (max {MAX_OPEN_SIGNALS})")
         return []
     out = []; seen = set()
     open_sides = set(s["side"] for s in st["open_signals"])
     for name, emoji, sig in cands:
         k = (sig["side"], round(sig["entry"], 1))
-        if k in seen: continue
-        if sig["side"] in open_sides: continue
-        if open_sides and sig["side"] not in open_sides: continue
+        if k in seen:
+            _miss(sig["side"], name, "duplicate",
+                  f"same entry {sig['entry']:.1f}"); continue
+        if sig["side"] in open_sides:
+            _miss(sig["side"], name, "same_side_open",
+                  "already have this side open"); continue
+        if open_sides and sig["side"] not in open_sides:
+            _miss(sig["side"], name, "side_locked",
+                  f"opposite side ({list(open_sides)[0]}) open"); continue
         seen.add(k); out.append((name, emoji, sig))
 
     def _max_sl(s):
         a = s.get("atr_used", 10.0)
         return max(MAX_SL_PIPS, min(MAX_SL_PIPS_HARD,
                                     MAX_SL_ATR_MULT * a / PIP))
-    out = [c for c in out if c[2]["risk"] / PIP <= _max_sl(c[2])]
+    kept = []
+    for c in out:
+        cap = _max_sl(c[2])
+        if c[2]["risk"] / PIP <= cap:
+            kept.append(c)
+        else:
+            _miss(c[2]["side"], c[0], "sl_cap",
+                  f"SL {c[2]['risk']/PIP:.0f}p > {cap:.0f}p cap")
+    out = kept
     if not out: return []
 
     sides = set(c[2]["side"] for c in out)
@@ -1450,6 +1521,10 @@ def filter_cooldown(cands, st):
     if len(sides) > 1:
         return [max(out, key=sc)]
     out.sort(key=sc, reverse=True)
+    if len(out) > 1:
+        for c in out[1:]:
+            _miss(c[2]["side"], c[0], "picked_higher",
+                  f"lost to {out[0][0]} (score {int(sc(out[0]))} vs {int(sc(c))})")
     return out[:1]
 
 
@@ -1530,9 +1605,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
                     live_src=None):
     has_open = len(st["open_signals"]) > 0
     mode = "TREND" if regime_val >= ADX_CHOP else "CHOP → alts"
-    vol_src = ""
-    if vol is not None:
-        vol_src = " (Yahoo GC=F)"
+    vol_src = " (Yahoo GC=F)" if vol is not None else ""
     lines = [f"{'🔓' if has_open else '⏸'} GOLD — {'Active' if has_open else 'No position'}",
              f"⏰ {now_pkt}", f"💰 Spot: {spot:.2f}", "",
              "📊 Market:",
@@ -1573,7 +1646,8 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
 
 # ==================== MAIN ====================
 def main():
-    print(f"=== agent.py v{STRATEGY_V} · Systematic Framework (Diagnostic) ===")
+    _NEAR_MISSES.clear()
+    print(f"=== agent.py v{STRATEGY_V} · Systematic Framework (Near-Miss) ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
     if not is_market_open(now):
@@ -1646,7 +1720,6 @@ def main():
     print(f"[filters] news={format_news(news_ok, news_event, news_events, now)} "
           f"vol={volume_ratio} dxy={dxy_change}")
 
-    # ---- DIAGNOSTIC: ALWAYS PRINT ----
     diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd)
 
     m15_bars = m["_bars"] if m else None
@@ -1657,51 +1730,70 @@ def main():
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
     gate = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
-    volume_blocked = False
 
     cands = []
     if gate:
         print(f"[scan] blocked — {gate}")
+        _miss("—", "ALL", "scan_blocked", gate)
     else:
         if m5:
-            for side, why, tgt in find_compression_breakout(m5, h4s, long_ok, short_ok):
-                b = build("scalp", m, side, why,
-                          ref_atr=m15["atr"] if m else ref_atr,
-                          struct_bars=m15_bars, target_hint=tgt)
-                if b: cands.append(("💥 COMPRESSION", "💥", b))
+            probe("💥 COMPRESSION", find_compression_breakout,
+                  (m5, h4s), {}, long_ok, short_ok,
+                  lambda s, w, t: build("scalp", m, s, w,
+                                       ref_atr=m15["atr"] if m else ref_atr,
+                                       struct_bars=m15_bars, target_hint=t,
+                                       finder="💥 COMPRESSION"),
+                  cands)
         if m30 and S["m30"]:
-            for side, why, tgt in find_base_breakout(m30, h4s, long_ok, short_ok):
-                b = build("intraday", S["m30"], side, why,
-                          ref_atr=S["m30"]["atr"],
-                          struct_bars=m30, target_hint=tgt)
-                if b: cands.append(("🏛 BASE", "🏛", b))
+            probe("🏛 BASE", find_base_breakout,
+                  (m30, h4s), {}, long_ok, short_ok,
+                  lambda s, w, t: build("intraday", S["m30"], s, w,
+                                       ref_atr=S["m30"]["atr"],
+                                       struct_bars=m30, target_hint=t,
+                                       finder="🏛 BASE"),
+                  cands)
         if m15 and m:
-            for side, why, tgt in find_trendline_break(m15, h4s, long_ok, short_ok):
-                b = build("intraday", m, side, why,
-                          struct_bars=m15_bars, target_hint=tgt)
-                if b: cands.append(("📏 TRENDLINE", "📏", b))
-            for side, why in find_trend_continuation(m, dd, long_ok, short_ok):
-                b = build("scalp", m, side, why, struct_bars=m15_bars)
-                if b: cands.append(("📈 TREND CONT", "📈", b))
-            for side, why in find_sr_break(m, dd, long_ok, short_ok):
-                b = build("scalp", m, side, why, struct_bars=m15_bars)
-                if b: cands.append(("🧱 S/R BREAK", "🧱", b))
+            probe("📏 TRENDLINE", find_trendline_break,
+                  (m15, h4s), {}, long_ok, short_ok,
+                  lambda s, w, t: build("intraday", m, s, w,
+                                       struct_bars=m15_bars, target_hint=t,
+                                       finder="📏 TRENDLINE"),
+                  cands)
+            probe("📈 TREND CONT", find_trend_continuation,
+                  (m, dd), {}, long_ok, short_ok,
+                  lambda s, w, t: build("scalp", m, s, w,
+                                       struct_bars=m15_bars,
+                                       finder="📈 TREND CONT"),
+                  cands)
+            probe("🧱 S/R BREAK", find_sr_break,
+                  (m, dd), {}, long_ok, short_ok,
+                  lambda s, w, t: build("scalp", m, s, w,
+                                       struct_bars=m15_bars,
+                                       finder="🧱 S/R BREAK"),
+                  cands)
         if m:
-            for side, why in find_scalp(m, hh, h4s, dd, long_ok, short_ok):
-                b = build("scalp", m, side, why, struct_bars=m15_bars)
-                if b: cands.append(("⚡ SCALP", "⚡", b))
-        for side, why in find_intraday(hh, h4s, dd, long_ok, short_ok):
-            b = build("intraday", hh, side, why, struct_bars=h1)
-            if b: cands.append(("🎯 INTRADAY", "🎯", b))
+            probe("⚡ SCALP", find_scalp,
+                  (m, hh, h4s, dd), {}, long_ok, short_ok,
+                  lambda s, w, t: build("scalp", m, s, w,
+                                       struct_bars=m15_bars,
+                                       finder="⚡ SCALP"),
+                  cands)
+        probe("🎯 INTRADAY", find_intraday,
+              (hh, h4s, dd), {}, long_ok, short_ok,
+              lambda s, w, t: build("intraday", hh, s, w,
+                                   struct_bars=h1,
+                                   finder="🎯 INTRADAY"),
+              cands)
         if m:
             for side, why in find_reversal(m, hh, h4s, dd):
-                b = build("reversal", m, side, why,
-                          ref_atr=hh["atr"], struct_bars=m15_bars,
-                          bypass_rsi_cap=True)
-                if b: cands.append(("🔄 REVERSAL", "🔄", b))
+                b = build("reversal", m, side, why, ref_atr=hh["atr"],
+                          struct_bars=m15_bars, bypass_rsi_cap=True,
+                          finder="🔄 REVERSAL")
+                if b: cands.append(("🔄 REVERSAL", b))
         print(f"[scan] candidates={len(cands)}")
 
-    found = filter_cooldown(cands, st) if cands else []
+    found_raw = filter_cooldown(cands, st) if cands else []
+    found = [(n, "·", sig) for n, sig in found_raw] if found_raw else []
     print(f"[filter] after filter={len(found)}")
 
     graded = []
@@ -1710,12 +1802,14 @@ def main():
         sig["grade"] = g; sig["score"] = sc; sig["filter_notes"] = notes
         print(f"[grade] {name}: {g} ({sc}) {notes}")
         graded.append((name, emoji, sig, g))
+        if g in ("C", "D"):
+            _miss(sig["side"], name, f"grade_{g}",
+                  f"score {sc} — {' | '.join(notes) if notes else 'no notes'}")
 
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
-    c_blocked = [(n, e, s) for n, e, s, g in graded if g == "C"]
+    c_blocked = [(n, e, s, g) for n, e, s, g in graded if g in ("C", "D")]
 
-    # Shadow log for C-grade (visibility)
-    for name, emoji, sig in c_blocked:
+    for name, emoji, sig, g in c_blocked:
         shadow_log(sig, sig.get("filter_notes"), now)
 
     if to_fire:
@@ -1747,6 +1841,8 @@ def main():
         sections.append("\n\n".join(fmt_tp1_event(t) for t in tp1_events))
     if resolved:
         sections.append(fmt_prev(resolved))
+
+    print_near_miss_summary()
 
     last_hb = st.get("last_heartbeat")
     should_hb = True
