@@ -553,3 +553,9 @@ ADX 17
 === 2026-12-10T16:15:38.887002+00:00 ===
 📈 RESULT(S)
  🔴 LOSS · SELL 3736.08 → 3744.08 (-80p) · 0.2h
+
+
+=== 2026-12-10T16:16:58.607706+00:00 ===
+📋 Near-Miss (1 blocked)
+ 🚫 scan_blocked (1)
+   · — ALL: circuit breaker (0.0h)
