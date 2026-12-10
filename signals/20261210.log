@@ -447,3 +447,33 @@ ADX 18
  Why: M15 pullback EMA20
  Manage: BE@+50p → 5-bar trail
  ATR: 14.89 · Hold: 30m-4h · M15
+
+
+=== 2026-12-10T14:15:41.628520+00:00 ===
+📈 RESULT(S)
+ 🔴 LOSS · BUY 3787.74 → 3779.74 (-80p) · 0.2h
+
+📋 Near-Miss (1 blocked)
+ 🚫 scan_blocked (1)
+   · — ALL: post-loss cooldown 0min
+
+⏸ GOLD — No position
+⏰ 2026-12-10 19:15 PKT
+💰 Spot: 3775.29
+
+📊 Market:
+ H1 RSI 40 · ATR $25.80 · ADX 18 (TREND)
+ Bias: M15 -1.00 · H1 +1.00 · H4 +1.00 · D1 -0.33
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: +0.31% (USD firm → Gold mild bearish)
+ Volume: 0.17x (DEAD → grade penalty) (Yahoo GC=F)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (78)
+ W:26 L:30 BE:21 Exp:1 · Win 46% · +1274p
+ PF:1.50 · RF:2.17 · MaxDD:587p
