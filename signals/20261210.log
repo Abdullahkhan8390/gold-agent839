@@ -768,3 +768,31 @@ ADX 19 (weak trend)
 📋 Near-Miss (1 unique blocked)
  🚫 weak_vol (1)
    · SHORT 🎯 INTRADAY: breakout with vol 0.23x (< 0.5)
+
+
+=== 2026-12-10T22:15:34.357539+00:00 ===
+📋 Near-Miss (1 unique blocked)
+ 🚫 weak_vol (1)
+   · SHORT 🎯 INTRADAY: breakout with vol 0.45x (< 0.5)
+
+⏸ GOLD — No position
+⏰ 2026-12-11 03:15 PKT
+💰 Spot: 3683.51
+
+📊 Market:
+ H1 RSI 20 (oversold) · ATR $23.62 · ADX 21 (weak trend)
+ M5: ➖ FLAT · mixed
+ Bias: M15 BEARISH -1.00 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: -0.00% (USD flat)
+ Volume: 0.45x (VERY WEAK)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (82 trades)
+ W:28 L:32 BE:21 Exp:1 · Win 47% · +1282 pips net
+ PF:1.47 · RF:2.18 · MaxDD:587 pips
