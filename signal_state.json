@@ -1,5 +1,49 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3722.31528,
+      "sl": 3730.31528,
+      "sl_initial": 3730.31528,
+      "tp1": 3714.31528,
+      "tp2": 3706.31528,
+      "risk": 8.0,
+      "why": "M15 3-bar cont (3/3b, -$9.0, RSI 31)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 14.416320000000107,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "target_hint": null,
+      "strategy_v": "12.9.3",
+      "sl_clamped_from": 248.9251000000013,
+      "grade": "B",
+      "score": 70,
+      "filter_notes": [
+        "\u26a0\ufe0f Weak vol 0.61x"
+      ],
+      "tp1_full_close": true,
+      "tp_policy": "weak vol 0.61x \u2192 full close TP1 \u00b7 SL\u2192BE@TP1",
+      "be_trigger_pips": 50.0,
+      "be_trigger_enabled": false,
+      "trail_lookback": 5,
+      "bias_snapshot": {
+        "m15": -1.0,
+        "h1": -1.0,
+        "h4": -0.3333333333333333,
+        "d1": -1.0,
+        "adx": 17.0,
+        "m5": "DOWN"
+      },
+      "id": "S20261210184529",
+      "created_at": "2026-12-10T18:45:29.816956+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796928329,
+      "volume_at_entry": 0.61
+    }
+  ],
   "history": [
     {
       "kind": "scalp",

@@ -639,3 +639,19 @@ ADX 17
 📊 STATS (80 trades)
  W:26 L:32 BE:21 Exp:1 · Win 45% · +1114 pips net
  PF:1.41 · RF:1.90 · MaxDD:587 pips
+
+
+=== 2026-12-10T18:45:40.692156+00:00 ===
+🥇 GOLD — 2026-12-10 23:45 PKT
+Spot: 3722.32
+ADX 17 (chop, no trend)
+
+📈 TREND CONT [B]
+🔴 SELL @ 3722.32 [⚠️ B · 70]
+ SL: 3730.32 (80p / $8.00) · clamped 249p→80p
+ TP1: 3714.32 (1.0R · 100%) — full close
+ Why: M15 3-bar cont (3/3b, -$9.0, RSI 31)
+ Manage: SL→BE after TP1 · 5-bar trail after TP1
+ ATR: 14.42 · Hold: 30m-4h · M15
+ Bias: M15 BEARISH -1.00 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00 · M5 DOWN · ADX 17 (chop, no trend)
+ ⚠️ Weak vol 0.61x
