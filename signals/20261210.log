@@ -668,3 +668,35 @@ ADX 17 (chop, no trend)
    · SHORT 📈 TREND CONT: score 50 — 🚫 Very weak vol 0.38x
  🚫 duplicate (1)
    · SHORT 🎯 INTRADAY: same entry 3708.9
+
+
+=== 2026-12-10T19:45:38.244776+00:00 ===
+📋 Near-Miss (4 unique blocked)
+ 🚫 grade_C (1)
+   · SHORT 📈 TREND CONT: score 55 — ⚠️ Into move +0.7×ATR | ⚠️ Weak vol 0.5x
+ 🚫 duplicate (3)
+   · SHORT 🧱 S/R BREAK: same entry 3700.4
+   · SHORT ⚡ SCALP: same entry 3700.4 (×2)
+   · ... +1 more
+
+⏸ GOLD — No position
+⏰ 2026-12-11 00:45 PKT
+💰 Spot: 3700.41
+
+📊 Market:
+ H1 RSI 22 (oversold) · ATR $24.48 · ADX 17 (chop, no trend)
+ M5: ⬇️ DOWN BEARISH · broke L 3703.98 (0b) · 5b -$9.7
+ Bias: M15 BEARISH -1.00 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: +0.31% (USD firm → Gold mild bearish)
+ Volume: 0.50x (WEAK)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (81 trades)
+ W:27 L:32 BE:21 Exp:1 · Win 46% · +1194 pips net
+ PF:1.44 · RF:2.03 · MaxDD:587 pips
