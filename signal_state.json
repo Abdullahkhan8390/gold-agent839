@@ -2708,11 +2708,11 @@
     "breakeven": 21,
     "total_pips": 1114.3
   },
-  "last_heartbeat": "2026-12-10T15:20:15.773709+00:00",
+  "last_heartbeat": "2026-12-10T16:30:33.579079+00:00",
   "last_c_warning": null,
   "last_abort": {
     "key": "state_fail",
     "ts": "2026-12-10T05:30:30.682619+00:00"
   },
-  "last_near_miss": "2026-12-10T16:16:46.087785+00:00"
+  "last_near_miss": "2026-12-10T16:30:33.579079+00:00"
 }

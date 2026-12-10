@@ -559,3 +559,31 @@ ADX 17
 📋 Near-Miss (1 blocked)
  🚫 scan_blocked (1)
    · — ALL: circuit breaker (0.0h)
+
+
+=== 2026-12-10T16:30:45.624746+00:00 ===
+📋 Near-Miss (1 blocked)
+ 🚫 scan_blocked (1)
+   · — ALL: circuit breaker (0.3h)
+
+⏸ GOLD — No position
+⏰ 2026-12-10 21:30 PKT
+💰 Spot: 3739.44
+
+📊 Market:
+ H1 RSI 43 · ATR $25.24 · ADX 17 (CHOP → alts)
+ M5: ➖ FLAT · mixed
+ Bias: M15 -1.00 · H1 -1.00 · H4 -0.33 · D1 -1.00
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: +0.37% (USD firm → Gold mild bearish)
+ Volume: 0.48x (VERY WEAK) (Yahoo GC=F)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (80)
+ W:26 L:32 BE:21 Exp:1 · Win 45% · +1114p
+ PF:1.41 · RF:1.90 · MaxDD:587p
