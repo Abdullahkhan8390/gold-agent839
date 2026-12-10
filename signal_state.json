@@ -38,7 +38,7 @@
       "id": "S20261210200038",
       "created_at": "2026-12-10T20:00:38.504138+00:00",
       "max_hours": 4,
-      "checked_until_ts": 1796934600,
+      "checked_until_ts": 1796936400,
       "volume_at_entry": 0.8
     }
   ],
@@ -2798,11 +2798,11 @@
     "breakeven": 21,
     "total_pips": 1194.3
   },
-  "last_heartbeat": "2026-12-10T19:45:25.708015+00:00",
+  "last_heartbeat": "2026-12-10T21:00:36.577530+00:00",
   "last_c_warning": null,
   "last_abort": {
     "key": "state_fail",
     "ts": "2026-12-10T05:30:30.682619+00:00"
   },
-  "last_near_miss": "2026-12-10T20:30:31.027923+00:00"
+  "last_near_miss": "2026-12-10T21:00:36.577530+00:00"
 }
