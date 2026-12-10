@@ -135,3 +135,26 @@ State failed.
 📊 STATS (72)
  W:24 L:29 BE:18 Exp:1 · Win 45% · +1154p
  PF:1.47 · RF:1.97 · MaxDD:587p
+
+
+=== 2026-12-10T07:34:39.103180+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-10 12:34 PKT
+💰 Spot: 3780.43
+
+📊 Market:
+ H1 RSI 49 · ATR $33.30 · ADX 18 (TREND)
+ Bias: M15 -1.00 · H1 +0.33 · H4 +1.00 · D1 -0.33
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: +0.05% (USD flat)
+ Volume: 0.14x (DEAD → grade penalty) (Yahoo GC=F)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (72)
+ W:24 L:29 BE:18 Exp:1 · Win 45% · +1154p
+ PF:1.47 · RF:1.97 · MaxDD:587p
