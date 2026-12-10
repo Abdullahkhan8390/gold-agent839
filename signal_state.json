@@ -1,48 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "SHORT",
-      "entry": 3736.08309,
-      "sl": 3744.08309,
-      "sl_initial": 3744.08309,
-      "tp1": 3728.08309,
-      "tp2": 3726.48,
-      "risk": 8.0,
-      "why": "M15 3-bar cont (3/3b, -$21.9, RSI 30)",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 22.497892142857154,
-      "tp1_r": 1.0,
-      "tp2_r": 1.2,
-      "target_hint": null,
-      "strategy_v": "12.9.1",
-      "sl_clamped_from": 300.0,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [
-        "\u2705 DXY +0.60%"
-      ],
-      "tp1_full_close": false,
-      "tp_policy": "scalp strong-vol \u2192 50%+trail \u00b7 BE@+50p",
-      "be_trigger_pips": 50.0,
-      "trail_lookback": 5,
-      "id": "S20261210160038",
-      "created_at": "2026-12-10T16:00:38.679511+00:00",
-      "max_hours": 4,
-      "checked_until_ts": 1796918438,
-      "bias_snapshot": {
-        "m15": -1.0,
-        "h1": -1.0,
-        "h4": -0.3333333333333333,
-        "d1": -1.0,
-        "adx": 16.6,
-        "m5": "FLAT"
-      },
-      "volume_at_entry": 2.1
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -2694,15 +2651,62 @@
       "exit_price": 3758.33648,
       "closed_at": "2026-12-10T15:20:15.773709+00:00",
       "age_hours": 0.3
+    },
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3736.08309,
+      "sl": 3744.08309,
+      "sl_initial": 3744.08309,
+      "tp1": 3728.08309,
+      "tp2": 3726.48,
+      "risk": 8.0,
+      "why": "M15 3-bar cont (3/3b, -$21.9, RSI 30)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 22.497892142857154,
+      "tp1_r": 1.0,
+      "tp2_r": 1.2,
+      "target_hint": null,
+      "strategy_v": "12.9.1",
+      "sl_clamped_from": 300.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [
+        "\u2705 DXY +0.60%"
+      ],
+      "tp1_full_close": false,
+      "tp_policy": "scalp strong-vol \u2192 50%+trail \u00b7 BE@+50p",
+      "be_trigger_pips": 50.0,
+      "trail_lookback": 5,
+      "id": "S20261210160038",
+      "created_at": "2026-12-10T16:00:38.679511+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796918438,
+      "bias_snapshot": {
+        "m15": -1.0,
+        "h1": -1.0,
+        "h4": -0.3333333333333333,
+        "d1": -1.0,
+        "adx": 16.6,
+        "m5": "FLAT"
+      },
+      "volume_at_entry": 2.1,
+      "result": "LOSS",
+      "pips": -80.0,
+      "exit_price": 3744.08309,
+      "closed_at": "2026-12-10T16:15:26.567550+00:00",
+      "age_hours": 0.2
     }
   ],
   "stats": {
-    "total": 79,
+    "total": 80,
     "wins": 26,
-    "losses": 31,
+    "losses": 32,
     "expired": 1,
     "breakeven": 21,
-    "total_pips": 1194.3
+    "total_pips": 1114.3
   },
   "last_heartbeat": "2026-12-10T15:20:15.773709+00:00",
   "last_c_warning": null,
