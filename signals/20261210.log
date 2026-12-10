@@ -158,3 +158,11 @@ State failed.
 📊 STATS (72)
  W:24 L:29 BE:18 Exp:1 · Win 45% · +1154p
  PF:1.47 · RF:1.97 · MaxDD:587p
+
+
+=== 2026-12-10T08:00:44.867400+00:00 ===
+📋 Near-Miss (6 blocked)
+ 🚫 H4 gate (6)
+   · SHORT 📈 TREND CONT: M15 3-bar cont (3/3b, -$10.3, RSI 38)
+   · SHORT 🧱 S/R BREAK: M15 S/R break < 3768.32 (RSI 38)
+   · ... +4 more
