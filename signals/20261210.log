@@ -660,3 +660,11 @@ ADX 17 (chop, no trend)
 === 2026-12-10T19:15:36.957609+00:00 ===
 📈 RESULT(S)
  🟢 WIN · SELL 3722.32 → 3714.32 (+80 pips) · 0.5h
+
+
+=== 2026-12-10T19:30:41.703809+00:00 ===
+📋 Near-Miss (2 unique blocked)
+ 🚫 grade_C (1)
+   · SHORT 📈 TREND CONT: score 50 — 🚫 Very weak vol 0.38x
+ 🚫 duplicate (1)
+   · SHORT 🎯 INTRADAY: same entry 3708.9
