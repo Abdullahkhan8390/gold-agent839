@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-""" agent.py v12.9.2 — M5 CHoCH + H4-Flip Cooldown Bypass + SL-Clamp
+""" agent.py v12.9.3 — BE-Fix + Weak-Vol Reject + Near-Miss Dedupe + English Labels
 
-v12.9.2 CHANGES (over v12.9.1):
-  - FIX: recent_loss_cooldown ALSO bypasses when H4 flipped to opposite-only
-         (previously only M5 CHoCH triggered bypass)
-  - Scenario: lost LONG → H4 now SHORT-only (regime flip) → SHORT allowed
-  - New signature: recent_loss_cooldown(st, now, fade_side, long_ok, short_ok)
-  - Rule: opposite-direction-only bypass; same-side remains blocked (revenge)
-
-v12.9.1 CHANGES:
-  - Side-aware cooldown with M5 CHoCH bypass
-  - Separate H4-vs-final gate logging
-  - [cooldown] bypass/blocked log line
+v12.9.3 CHANGES (over v12.9.2):
+  - FIX: Pre-TP1 BE disabled. BE sirf TP1 hit ke baad (0-pip BE exits ka root cause)
+         - ENABLE_PRE_TP1_BE = False (env: ENABLE_PRE_TP1_BE=1 to re-enable)
+  - FIX: Weak-volume breakout HARD reject
+         - filter_weak_breakout(): vol < VOLUME_VERY_WEAK → drop (breakout/compression/base/trendline)
+         - grade penalty: vol < VOLUME_WEAK_RATIO → -45 (grade C, won't fire)
+  - FIX: Near-miss dedupe + circuit-breaker spam stop
+         - _miss() same stage+finder+reason collapses with ×N
+         - near_miss_is_relevant(): pure scan_blocked → near-miss skipped
+  - NEW: English labels on every Telegram number
+         - Bias: "M15 bullish +0.33 · H4 BULLISH +0.67"
+         - RSI: "RSI 43 (weak, bearish lean)"
+         - ADX: "ADX 17 (chop, no trend)"
+         - DXY/Vol already labeled + signal now includes Bias context line
+  - RECORD: signal_state.json untouched; every sent msg → signals/YYYYMMDD.log
 """
 import os, json, datetime, requests
 from collections import defaultdict
@@ -78,6 +82,7 @@ STRUCT_MIN_ATR = 0.50
 STRUCT_MAX_ATR = 2.50
 
 BE_TRIGGER_PIPS      = 50.0
+ENABLE_PRE_TP1_BE    = os.environ.get("ENABLE_PRE_TP1_BE", "0") == "1"
 TRAIL_LOOKBACK       = 5
 TRAIL_BUFFER_ATR     = 0.20
 TRAIL_BUFFER_MAX_PIPS = 20.0
@@ -100,7 +105,7 @@ M5_BREAK_AGE_MAX = 15
 M5_MOM_MULT = 1.0
 M5_PTS_THRESHOLD = 3
 
-STRATEGY_V = "12.9.2"
+STRATEGY_V = "12.9.3"
 
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
@@ -122,25 +127,91 @@ CFG = {
 }
 
 
+# ==================== LABEL HELPERS (v12.9.3) ====================
+def bias_word(v):
+    if v is None: return "n/a"
+    try: v = float(v)
+    except (TypeError, ValueError): return "n/a"
+    if v >= 0.75: return "BULLISH"
+    if v >= 0.25: return "bullish"
+    if v > -0.25: return "neutral"
+    if v > -0.75: return "bearish"
+    return "BEARISH"
+
+
+def rsi_zone(v):
+    if v is None: return "n/a"
+    try: v = float(v)
+    except (TypeError, ValueError): return "n/a"
+    if v <= 18: return "extreme oversold"
+    if v <= 30: return "oversold"
+    if v < 45: return "weak, bearish lean"
+    if v <= 55: return "neutral"
+    if v <= 70: return "strong, bullish lean"
+    if v < 82: return "overbought"
+    return "extreme overbought"
+
+
+def adx_zone(v):
+    if v is None: return "n/a"
+    try: v = float(v)
+    except (TypeError, ValueError): return "n/a"
+    if v < 18: return "chop, no trend"
+    if v < 25: return "weak trend"
+    if v < 40: return "trending"
+    return "strong trend"
+
+
+def vol_zone(v):
+    if v is None: return "unknown"
+    try: v = float(v)
+    except (TypeError, ValueError): return "unknown"
+    if v < VOLUME_DEAD: return "dead, no follow-through"
+    if v < VOLUME_VERY_WEAK: return "very weak"
+    if v < VOLUME_WEAK_RATIO: return "weak"
+    if v < 1.3: return "normal"
+    if v < 2.0: return "strong"
+    return "explosive"
+
+
 # ==================== NEAR-MISS ====================
 def _miss(side, finder, stage, reason):
+    """v12.9.3: dedupe — same stage+finder+reason+side collapses with count."""
+    key = (side, finder, stage, str(reason)[:80])
+    for nm in _NEAR_MISSES:
+        if (nm["side"], nm["finder"], nm["stage"], nm["reason"][:80]) == key:
+            nm["count"] = nm.get("count", 1) + 1
+            return
     _NEAR_MISSES.append({
         "side": side, "finder": finder,
-        "stage": stage, "reason": str(reason)[:200],
+        "stage": stage, "reason": str(reason)[:200], "count": 1,
     })
+
+
+def near_miss_is_relevant():
+    """v12.9.3: agar sirf scan_blocked hai to near-miss bhejne ki zaroorat nahi."""
+    if not _NEAR_MISSES: return False
+    stages = set(nm["stage"] for nm in _NEAR_MISSES)
+    return not stages.issubset({"scan_blocked"})
+
+
+def _fmt_miss_reason(it):
+    c = it.get("count", 1)
+    r = it["reason"][:90]
+    return f"{r} (×{c})" if c > 1 else r
 
 
 def print_near_miss_summary():
     if not _NEAR_MISSES:
         print("📋 NEAR-MISS: none — clean pass")
         return
-    print(f"\n📋 NEAR-MISS SUMMARY ({len(_NEAR_MISSES)} blocked)")
+    print(f"\n📋 NEAR-MISS SUMMARY ({len(_NEAR_MISSES)} unique)")
     by_stage = defaultdict(list)
     for nm in _NEAR_MISSES:
         by_stage[nm["stage"]].append(nm)
     order = ["H4 gate", "rsi_cap", "atr", "structure_sl", "min_risk",
              "scan_blocked", "grade_C", "grade_D", "fade_continuation",
-             "sl_cap", "open_cap", "duplicate", "same_side_open",
+             "weak_vol", "sl_cap", "open_cap", "duplicate", "same_side_open",
              "side_locked", "picked_higher"]
     seen = set(order)
     for stage in order:
@@ -148,7 +219,7 @@ def print_near_miss_summary():
         items = by_stage[stage]
         print(f"  🚫 {stage} ({len(items)}):")
         for it in items[:3]:
-            print(f"     · {it['side']:5s} {it['finder']}: {it['reason'][:90]}")
+            print(f"     · {it['side']:5s} {it['finder']}: {_fmt_miss_reason(it)}")
         if len(items) > 3:
             print(f"     · ... +{len(items)-3} more")
     for stage in by_stage:
@@ -156,7 +227,7 @@ def print_near_miss_summary():
         items = by_stage[stage]
         print(f"  🚫 {stage} ({len(items)}):")
         for it in items[:3]:
-            print(f"     · {it['side']:5s} {it['finder']}: {it['reason'][:90]}")
+            print(f"     · {it['side']:5s} {it['finder']}: {_fmt_miss_reason(it)}")
     print()
 
 
@@ -168,9 +239,9 @@ def format_near_miss_summary(max_per_stage=2, max_stages=5):
         by_stage[nm["stage"]].append(nm)
     order = ["H4 gate", "rsi_cap", "atr", "structure_sl", "min_risk",
              "scan_blocked", "grade_C", "grade_D", "fade_continuation",
-             "sl_cap", "open_cap", "duplicate", "same_side_open",
+             "weak_vol", "sl_cap", "open_cap", "duplicate", "same_side_open",
              "side_locked", "picked_higher"]
-    lines = [f"📋 Near-Miss ({len(_NEAR_MISSES)} blocked)"]
+    lines = [f"📋 Near-Miss ({len(_NEAR_MISSES)} unique blocked)"]
     shown = 0
     for stage in order:
         if stage not in by_stage: continue
@@ -178,7 +249,7 @@ def format_near_miss_summary(max_per_stage=2, max_stages=5):
         items = by_stage[stage]
         lines.append(f" 🚫 {stage} ({len(items)})")
         for it in items[:max_per_stage]:
-            lines.append(f"   · {it['side']} {it['finder']}: {it['reason'][:70]}")
+            lines.append(f"   · {it['side']} {it['finder']}: {_fmt_miss_reason(it)[:80]}")
         if len(items) > max_per_stage:
             lines.append(f"   · ... +{len(items)-max_per_stage} more")
         shown += 1
@@ -606,6 +677,23 @@ def filter_fade_mode(cands, fade_side):
         else:
             _miss(sig["side"], name, "fade_continuation",
                   f"fade mode requires pullback/reject · got: {w[:40]}")
+    return out
+
+
+def filter_weak_breakout(cands, vol_ratio):
+    """v12.9.3: breakout/compression/base/trendline + vol < VERY_WEAK → HARD reject."""
+    if vol_ratio is None or vol_ratio >= VOLUME_VERY_WEAK:
+        return cands
+    out = []
+    for name, emoji, sig in cands:
+        w = (sig.get("why") or "").lower()
+        is_breakout = any(k in w for k in
+                         ("break", "compression", "base", "trendline"))
+        if is_breakout:
+            _miss(sig["side"], name, "weak_vol",
+                  f"breakout with vol {vol_ratio}x (< {VOLUME_VERY_WEAK})")
+            continue
+        out.append((name, emoji, sig))
     return out
 
 
@@ -1262,9 +1350,16 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
         score -= 5
         notes.append("⚠️ Vol N/A (data gap)")
     if vr is not None:
-        if "break" in w or "compression" in w or "base" in w or "trendline" in w:
-            if vr < VOLUME_WEAK_RATIO:
-                score -= 15; notes.append(f"⚠️ Weak vol {vr}x")
+        is_breakout = any(k in w for k in
+                         ("break", "compression", "base", "trendline"))
+        if is_breakout:
+            # v12.9.3: hard penalty — weak-vol breakouts won't fire (grade C/D)
+            if vr < VOLUME_DEAD:
+                score -= 60; notes.append(f"🚫 DEAD vol {vr}x for breakout")
+            elif vr < VOLUME_VERY_WEAK:
+                score -= 50; notes.append(f"🚫 VERY WEAK vol {vr}x for breakout")
+            elif vr < VOLUME_WEAK_RATIO:
+                score -= 45; notes.append(f"🚫 WEAK vol {vr}x for breakout")
             else:
                 notes.append(f"✅ Vol {vr}x")
         elif "momentum" in w or "cont" in w:
@@ -1359,13 +1454,7 @@ def compute_perf(st):
 
 
 def recent_loss_cooldown(st, now, fade_side=None, long_ok=False, short_ok=False):
-    """v12.9.2: side-aware cooldown with TWO bypass conditions.
-
-    Bypass #1 (v12.9.1): M5 CHoCH opposite to loss side → allowed
-    Bypass #2 (v12.9.2): H4 flipped to opposite-ONLY → allowed
-                        (market regime has flipped, old trade direction wrong)
-    Same-side or ambiguous → blocked (revenge protection)
-    """
+    """v12.9.2: side-aware cooldown with TWO bypass conditions."""
     if not st.get("history"): return None
     for h in reversed(st["history"]):
         if h.get("result") == "LOSS":
@@ -1375,12 +1464,10 @@ def recent_loss_cooldown(st, now, fade_side=None, long_ok=False, short_ok=False)
                 mins = (now - ct).total_seconds() / 60.0
                 if mins < POST_LOSS_COOLDOWN_MIN:
                     lost_side = h.get("side", "?")
-                    # Bypass #1: M5 CHoCH opposite to loss
                     if fade_side and fade_side != lost_side:
                         print(f"[cooldown] ✅ bypass — M5 CHoCH {fade_side} "
                               f"opposite to loss {lost_side} ({mins:.0f}min ago)")
                         return None
-                    # Bypass #2: H4 flipped to opposite-ONLY
                     if lost_side == "LONG" and short_ok and not long_ok:
                         print(f"[cooldown] ✅ bypass — H4 now SHORT-only "
                               f"(lost LONG {mins:.0f}min ago, regime flip)")
@@ -1421,10 +1508,12 @@ def apply_tp_policy(sig, ctx):
                               "counter-bias", "extreme"))
     weak_vol = (vol is None) or (vol < VOLUME_WEAK_RATIO)
     strong_vol = (vol is not None) and (vol >= STRONG_VOL_RATIO)
+    be_suffix = (f"BE@+{BE_TRIGGER_PIPS:.0f}p" if ENABLE_PRE_TP1_BE
+                 else "SL→BE@TP1")
     if kind == "reversal" or mr or weak_vol:
         sig["tp1_full_close"] = True
         tag = "reversal" if (kind == "reversal" or mr) else f"weak vol {vol}x"
-        sig["tp_policy"] = f"{tag} → full close TP1 · BE@+{BE_TRIGGER_PIPS:.0f}p"
+        sig["tp_policy"] = f"{tag} → full close TP1 · {be_suffix}"
     elif kind == "scalp":
         risk = sig["risk"]
         if sig["side"] == "LONG":
@@ -1433,12 +1522,13 @@ def apply_tp_policy(sig, ctx):
             sig["tp2"] = round(sig["entry"] - risk * STRONG_SCALP_TP2_R, 2)
         sig["tp2_r"] = STRONG_SCALP_TP2_R
         sig["tp1_full_close"] = False
-        sig["tp_policy"] = f"scalp strong-vol → 50%+trail · BE@+{BE_TRIGGER_PIPS:.0f}p"
+        sig["tp_policy"] = f"scalp strong-vol → 50%+trail · {be_suffix}"
     else:
         sig["tp2_r"] = 2.0
         sig["tp1_full_close"] = False
-        sig["tp_policy"] = f"intraday strong-vol → 50%+trail · BE@+{BE_TRIGGER_PIPS:.0f}p"
+        sig["tp_policy"] = f"intraday strong-vol → 50%+trail · {be_suffix}"
     sig["be_trigger_pips"] = BE_TRIGGER_PIPS
+    sig["be_trigger_enabled"] = ENABLE_PRE_TP1_BE
     sig["trail_lookback"] = TRAIL_LOOKBACK
     return sig
 
@@ -1488,7 +1578,11 @@ def check_open_signals(st, price, now, bars=None):
         is_v12 = sig.get("strategy_v", "").startswith("12.")
         atr_ref = sig.get("atr_used", 10.0)
         be_pips = sig.get("be_trigger_pips", BE_TRIGGER_PIPS)
-        be_trigger = be_pips * PIP
+        # v12.9.3: pre-TP1 BE gate
+        if ENABLE_PRE_TP1_BE:
+            be_trigger = be_pips * PIP
+        else:
+            be_trigger = float("inf")
         if not sig.get("sl_initial"):
             sig["sl_initial"] = sl
         if tp1_done and not sig.get("sl_moved_to_be"):
@@ -1724,17 +1818,39 @@ def fmt_signal(sig, notes=None):
     else:
         sl_desc = "structure"
     if sig.get("tp1_full_close"):
-        tp_lines = f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 100%)\n"
+        tp_lines = f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 100%) — full close\n"
     else:
-        tp_lines = (f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 50%+trail)\n"
+        tp_lines = (f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 50%) + SL→BE\n"
                     f" TP2: {sig['tp2']:.2f} ({sig.get('tp2_r',2.0):.1f}R · trail)\n")
-    be_pips = sig.get("be_trigger_pips", BE_TRIGGER_PIPS)
+    if ENABLE_PRE_TP1_BE:
+        be_pips = sig.get("be_trigger_pips", BE_TRIGGER_PIPS)
+        manage = f"BE@+{be_pips:.0f}p → 5-bar trail"
+    else:
+        manage = "SL→BE after TP1 · 5-bar trail after TP1"
+    bias_line = ""
+    bs = sig.get("bias_snapshot")
+    if bs:
+        parts = []
+        for k in ("m15", "h1", "h4", "d1"):
+            v = bs.get(k)
+            if v is not None:
+                tf = {"m15": "M15", "h1": "H1", "h4": "H4", "d1": "D1"}[k]
+                parts.append(f"{tf} {bias_word(v)} {v:+.2f}")
+        extras = []
+        m5 = bs.get("m5")
+        if m5: extras.append(f"M5 {m5}")
+        adx = bs.get("adx")
+        if adx is not None: extras.append(f"ADX {adx:.0f} ({adx_zone(adx)})")
+        if parts:
+            bias_line = "\n Bias: " + " · ".join(parts)
+            if extras: bias_line += " · " + " · ".join(extras)
     return (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]\n"
             f" SL: {sig['sl']:.2f} ({pips:.0f}p / ${sig['risk']:.2f}) · {sl_desc}\n"
             f"{tp_lines}"
             f" Why: {sig['why']}\n"
-            f" Manage: BE@+{be_pips:.0f}p → 5-bar trail\n"
+            f" Manage: {manage}\n"
             f" ATR: {sig.get('atr_used',0):.2f} · Hold: {sig['hold']} · {sig['tf']}"
+            f"{bias_line}"
             + (("\n " + "\n ".join(notes)) if notes else ""))
 
 def fmt_prev(res):
@@ -1744,7 +1860,7 @@ def fmt_prev(res):
         ic = {"WIN":"🟢","LOSS":"🔴","BREAKEVEN":"🟡","EXPIRED":"⚪"}.get(s["result"],"⚪")
         arr = "BUY" if s["side"] == "LONG" else "SELL"
         lines.append(f" {ic} {s['result']} · {arr} {s['entry']:.2f} → "
-                     f"{s['exit_price']:.2f} ({s['pips']:+.0f}p) · {s['age_hours']}h")
+                     f"{s['exit_price']:.2f} ({s['pips']:+.0f} pips) · {s['age_hours']}h")
     return "\n".join(lines)
 
 def fmt_stats(st):
@@ -1753,17 +1869,17 @@ def fmt_stats(st):
     dec = s["wins"] + s["losses"]
     wr = (s["wins"] / dec * 100) if dec > 0 else 0
     perf = compute_perf(st)
-    return (f"📊 STATS ({s['total']})\n"
+    return (f"📊 STATS ({s['total']} trades)\n"
             f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
-            f"Win {wr:.0f}% · {s['total_pips']:+.0f}p\n"
-            f" PF:{perf['pf']:.2f} · RF:{perf['rf']:.2f} · MaxDD:{perf['max_dd']:.0f}p")
+            f"Win {wr:.0f}% · {s['total_pips']:+.0f} pips net\n"
+            f" PF:{perf['pf']:.2f} · RF:{perf['rf']:.2f} · MaxDD:{perf['max_dd']:.0f} pips")
 
 def fmt_tp1_event(t):
     arr = "🟢 BUY" if t["side"] == "LONG" else "🔴 SELL"
     half = t["risk"] / PIP / 2
     return (f"🟡 TP1 — 50% Closed · SL→BE\n"
             f" ✅ {arr} @ {t['entry']:.2f} → {t['tp1']:.2f}\n"
-            f" Banked +{half:.0f}p · TP2 {t['tp2']:.2f} trailing")
+            f" Banked +{half:.0f} pips · TP2 {t['tp2']:.2f} (trailing)")
 
 
 def send_tg(text):
@@ -1794,29 +1910,34 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
                     dxy, vol, now, now_pkt, regime_val, long_ok, short_ok,
                     live_src=None, m5_regime=None):
     has_open = len(st["open_signals"]) > 0
-    mode = "TREND" if regime_val >= ADX_CHOP else "CHOP → alts"
-    vol_src = " (Yahoo GC=F)" if vol is not None else ""
+    spot_stale = "(last close)" if (live_src and "close" in str(live_src).lower()) else ""
     lines = [f"{'🔓' if has_open else '⏸'} GOLD — {'Active' if has_open else 'No position'}",
-             f"⏰ {now_pkt}", f"💰 Spot: {spot:.2f}", "",
+             f"⏰ {now_pkt}",
+             f"💰 Spot: {spot:.2f} {spot_stale}".strip(), "",
              "📊 Market:",
-             f" H1 RSI {hh['rsi']:.0f} · ATR ${hh['atr']:.2f} · ADX {regime_val:.0f} ({mode})"]
+             f" H1 RSI {hh['rsi']:.0f} ({rsi_zone(hh['rsi'])}) "
+             f"· ATR ${hh['atr']:.2f} "
+             f"· ADX {regime_val:.0f} ({adx_zone(regime_val)})"]
     if m5_regime:
         arrow = {"UP": "⬆️", "DOWN": "⬇️"}.get(m5_regime["state"], "➖")
         tag = f" {m5_regime['choch']}" if m5_regime.get("choch") else ""
         lines.append(f" M5: {arrow} {m5_regime['state']}{tag} · {m5_regime['reason'][:60]}")
     bp = []
-    if m: bp.append(f"M15 {m['bias']:+.2f}")
-    bp.append(f"H1 {hh['bias']:+.2f}")
-    bp.append(f"H4 {h4s['bias']:+.2f}")
-    bp.append(f"D1 {dd['bias']:+.2f}")
+    if m: bp.append(f"M15 {bias_word(m['bias'])} {m['bias']:+.2f}")
+    bp.append(f"H1 {bias_word(hh['bias'])} {hh['bias']:+.2f}")
+    bp.append(f"H4 {bias_word(h4s['bias'])} {h4s['bias']:+.2f}")
+    bp.append(f"D1 {bias_word(dd['bias'])} {dd['bias']:+.2f}")
     lines.append(" Bias: " + " · ".join(bp))
-    lines.append(f" Dir gate: {'🟢LONG' if long_ok else ''}{'🔴SHORT' if short_ok else ''}"
-                 + ("⏸neutral" if not long_ok and not short_ok else ""))
+    gate_parts = []
+    if long_ok: gate_parts.append("🟢LONG")
+    if short_ok: gate_parts.append("🔴SHORT")
+    if not gate_parts: gate_parts.append("⏸neutral")
+    lines.append(f" Dir gate: {' · '.join(gate_parts)}")
     lines.append("")
     lines.append("🔍 Filters:")
     lines.append(f" News: {format_news(news_ok, news_event, news_events, now)}")
     lines.append(f" DXY 4h: {dxy_label(dxy)}")
-    lines.append(f" Volume: {volume_label(vol)}{vol_src}")
+    lines.append(f" Volume: {volume_label(vol)}")
     if live_src:
         lines.append(f" Source: {live_src}")
     lines.append("")
@@ -1829,10 +1950,18 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
             if s.get("trail_active"): tag = " · 📈 trailing"
             elif s.get("be_moved"): tag = " · BE✓"
             be_pips = s.get("be_trigger_pips", BE_TRIGGER_PIPS)
+            if ENABLE_PRE_TP1_BE:
+                be_info = f" · BE@+{be_pips:.0f}p"
+            else:
+                be_info = " · SL→BE@TP1"
             clamp_tag = f" (clamp {s['sl_clamped_from']:.0f}p)" if s.get("sl_clamped_from") else ""
-            lines.append(f" · {arr} {s['side']} @ {s['entry']:.2f} [{s.get('grade','?')}] · BE@+{be_pips:.0f}p{clamp_tag}")
-            lines.append(f"   SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{tag}")
-            lines.append(f"   Now {spot:.2f} → {pnl:+.0f}p")
+            risk_pips = s.get("risk", 0) / PIP
+            lines.append(f" · {arr} {s['side']} @ {s['entry']:.2f} "
+                         f"[{s.get('grade','?')}] · {risk_pips:.0f}p risk"
+                         f"{be_info}{clamp_tag}{tag}")
+            sl_note = " (BE)" if s.get("be_moved") else ""
+            lines.append(f"   SL {s['sl']:.2f}{sl_note} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}")
+            lines.append(f"   Now {spot:.2f} → {pnl:+.0f} pips")
     else:
         lines.append("🔓 OPEN: 0")
     stats = fmt_stats(st)
@@ -1843,7 +1972,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
 # ==================== MAIN ====================
 def main():
     _NEAR_MISSES.clear()
-    print(f"=== agent.py v{STRATEGY_V} · M5 CHoCH + H4-Flip Bypass + SL-Clamp ===")
+    print(f"=== agent.py v{STRATEGY_V} · BE-Fix + Weak-Vol Reject + Near-Miss Dedupe ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
     if not is_market_open(now):
@@ -1892,10 +2021,9 @@ def main():
     spot = live_p
     regime_val = compute_adx(h1, 14)
     regime_ok = regime_val >= ADX_CHOP
-    print(f"[regime] H1 ADX {regime_val:.0f} → "
+    print(f"[regime] H1 ADX {regime_val:.0f} ({adx_zone(regime_val)}) → "
           f"{'TREND' if regime_ok else 'CHOP → alts active'}")
 
-    # ---- v12.9.1: direction gate, H4 + M5 CHoCH ----
     long_ok_h4, short_ok_h4 = get_direction(h4s)
     m5_regime = detect_m5_regime(m5)
     m5_override = apply_m5_override(long_ok_h4, short_ok_h4, m5_regime)
@@ -1936,7 +2064,7 @@ def main():
            "m5_choch": m5_regime["choch"],
            "fade_side": fade_side}
     print(f"[filters] news={format_news(news_ok, news_event, news_events, now)} "
-          f"vol={volume_ratio} dxy={dxy_change}")
+          f"vol={volume_label(volume_ratio)} dxy={dxy_label(dxy_change)}")
 
     diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd)
 
@@ -1945,9 +2073,8 @@ def main():
     st["open_signals"] = still
     for r in resolved:
         print(f"[result] {r['result']} {r['side']} @ {r['entry']:.2f} → "
-              f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
+              f"{r['exit_price']:.2f} ({r['pips']:+.0f} pips)")
 
-    # ---- v12.9.2: circuit breaker → side+H4-flip cooldown ----
     gate = (circuit_breaker(st, now)
             or recent_loss_cooldown(st, now, fade_side=fade_side,
                                     long_ok=long_ok, short_ok=short_ok))
@@ -2015,8 +2142,9 @@ def main():
 
     found = filter_cooldown(cands, st) if cands else []
     found = filter_fade_mode(found, fade_side)
+    found = filter_weak_breakout(found, volume_ratio)  # v12.9.3
     if fade_side:
-        print(f"[filter] after fade-mode filter={len(found)}")
+        print(f"[filter] after fade+weak-vol filter={len(found)}")
     else:
         print(f"[filter] after filter={len(found)}")
 
@@ -2037,17 +2165,17 @@ def main():
     if to_fire:
         for name, emoji, sig in to_fire:
             apply_tp_policy(sig, ctx)
+            sig["bias_snapshot"] = {
+                "m15": m["bias"] if m else None,
+                "h1": hh["bias"], "h4": h4s["bias"], "d1": dd["bias"],
+                "adx": round(regime_val, 1),
+                "m5": m5_regime["state"],
+            }
             sid = f"{sig['side'][0]}{now.strftime('%Y%m%d%H%M%S')}"
             st["open_signals"].append({
                 **sig, "id": sid, "created_at": now.isoformat(),
                 "max_hours": KIND_HOLD_HOURS.get(sig["kind"], MAX_HOURS_OPEN),
                 "checked_until_ts": int(now.timestamp()),
-                "bias_snapshot": {
-                    "m15": m["bias"] if m else None,
-                    "h1": hh["bias"], "h4": h4s["bias"], "d1": dd["bias"],
-                    "adx": round(regime_val, 1),
-                    "m5": m5_regime["state"],
-                },
                 "volume_at_entry": volume_ratio,
             })
             print(f"[fire] {name} {sig['side']} @ {sig['entry']:.2f} SL {sig['sl']:.2f}")
@@ -2055,7 +2183,7 @@ def main():
 
     sections = []
     if to_fire:
-        head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}\nADX {regime_val:.0f}"
+        head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}\nADX {regime_val:.0f} ({adx_zone(regime_val)})"
         bodies = [f"{n} [{s.get('grade','?')}]\n{fmt_signal(s, s.get('filter_notes'))}"
                   for n, e, s in to_fire]
         sections.append(f"{head}\n\n" + "\n\n".join(bodies))
@@ -2078,6 +2206,7 @@ def main():
             pass
 
     nm_text = format_near_miss_summary()
+    nm_relevant = near_miss_is_relevant()  # v12.9.3
     parts_to_send = []
     sent_tag = []
     if sections:
@@ -2086,7 +2215,7 @@ def main():
         if tp1_events: sent_tag.append(f"TP1×{len(tp1_events)}")
         if resolved: sent_tag.append(f"result×{len(resolved)}")
         if should_hb:
-            if nm_text:
+            if nm_text and nm_relevant:
                 parts_to_send.append(nm_text)
                 st["last_near_miss"] = now.isoformat()
             parts_to_send.append(build_heartbeat(
@@ -2098,7 +2227,7 @@ def main():
             st["last_heartbeat"] = now.isoformat()
             sent_tag.append("heartbeat")
     elif should_hb:
-        if nm_text:
+        if nm_text and nm_relevant:
             parts_to_send.append(nm_text)
             st["last_near_miss"] = now.isoformat()
         parts_to_send.append(build_heartbeat(
@@ -2109,7 +2238,7 @@ def main():
             live_src=live_src, m5_regime=m5_regime))
         st["last_heartbeat"] = now.isoformat()
         sent_tag.append("heartbeat")
-    elif nm_text and should_send_near_miss(st, now):
+    elif nm_text and nm_relevant and should_send_near_miss(st, now):
         parts_to_send.append(nm_text)
         st["last_near_miss"] = now.isoformat()
         sent_tag.append("near-miss only")
