@@ -501,3 +501,34 @@ ADX 17
    · SHORT ⚡ SCALP: M15 reject EMA20
    · SHORT 🎯 INTRADAY: H1 momentum (RSI 37)
    · ... +1 more
+
+
+=== 2026-12-10T15:20:26.761888+00:00 ===
+📈 RESULT(S)
+ 🔴 LOSS · BUY 3766.34 → 3758.34 (-80p) · 0.3h
+
+📋 Near-Miss (1 blocked)
+ 🚫 scan_blocked (1)
+   · — ALL: post-loss cooldown 0min
+
+⏸ GOLD — No position
+⏰ 2026-12-10 20:20 PKT
+💰 Spot: 3752.77
+
+📊 Market:
+ H1 RSI 37 · ATR $26.91 · ADX 17 (CHOP → alts)
+ M5: ⬇️ DOWN BEARISH · broke L 3768.61 (7b) · 5b -$26.7
+ Bias: M15 -1.00 · H1 +0.33 · H4 -0.33 · D1 -0.33
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: +0.47% (USD firm → Gold mild bearish)
+ Volume: 0.59x (WEAK) (Yahoo GC=F)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (79)
+ W:26 L:31 BE:21 Exp:1 · Win 46% · +1194p
+ PF:1.45 · RF:2.03 · MaxDD:587p
