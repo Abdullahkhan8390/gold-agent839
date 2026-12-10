@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-""" agent.py v12.5 — Systematic Framework + Near-Miss Visibility
+""" agent.py v12.6 — Systematic Framework + Near-Miss Visibility + Telegram Near-Miss
 
-v12.5 CHANGES (bugs from v12.4):
+v12.6 CHANGES (over v12.5):
+  - NEW: format_near_miss_summary() — compact near-miss text for Telegram
+  - main() appends near-miss to sections when heartbeat is due
+  - So Telegram shows WHY signals were blocked (1x/hour max)
+
+v12.5 CHANGES (over v12.4):
   - FIX: probe() now appends 3-tuple (name, emoji, sig) — was 2-tuple
   - FIX: reversal finder now appends 3-tuple — was 2-tuple
   - FIX: main() removed bogus "found_raw" 3→2 unpack line
-  - FIX: compression probe guards "m is not None" + uses m["atr"](was m15["atr"] = TypeError on raw list)
+  - FIX: compression probe guards "m is not None" + uses m["atr"]
   - NEAR-MISS order includes picked_higher + scan_blocked
-  - Logic UNCHANGED — pure observability layer
 
 DATA SOURCE:
   1. Deriv WebSocket  (primary)
@@ -90,7 +94,7 @@ BASE_BREAK_MIN = 0.10
 TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
-STRATEGY_V = "12.5"
+STRATEGY_V = "12.6"
 
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
@@ -147,6 +151,31 @@ def print_near_miss_summary():
         for it in items[:3]:
             print(f"     · {it['side']:5s} {it['finder']}: {it['reason'][:90]}")
     print()
+
+
+def format_near_miss_summary(max_per_stage=2, max_stages=5):
+    """Compact near-miss text for Telegram — omitted if empty."""
+    if not _NEAR_MISSES:
+        return ""
+    by_stage = defaultdict(list)
+    for nm in _NEAR_MISSES:
+        by_stage[nm["stage"]].append(nm)
+    order = ["H4 gate", "rsi_cap", "atr", "structure_sl", "min_risk",
+             "scan_blocked", "grade_C", "grade_D", "sl_cap", "open_cap",
+             "duplicate", "same_side_open", "side_locked", "picked_higher"]
+    lines = [f"📋 Near-Miss ({len(_NEAR_MISSES)} blocked)"]
+    shown = 0
+    for stage in order:
+        if stage not in by_stage: continue
+        if shown >= max_stages: break
+        items = by_stage[stage]
+        lines.append(f" 🚫 {stage} ({len(items)})")
+        for it in items[:max_per_stage]:
+            lines.append(f"   · {it['side']} {it['finder']}: {it['reason'][:70]}")
+        if len(items) > max_per_stage:
+            lines.append(f"   · ... +{len(items)-max_per_stage} more")
+        shown += 1
+    return "\n".join(lines)
 
 
 # ==================== LABELS ====================
@@ -1823,6 +1852,10 @@ def main():
             pass
     if not sections and not should_hb:
         print("[quiet]"); return
+
+    nm_text = format_near_miss_summary()
+    if nm_text and should_hb:
+        sections.append(nm_text)
 
     hb = build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
                          news_events, dxy_change, volume_ratio, now, now_pkt,
