@@ -213,3 +213,9 @@ ADX 19
  Why: H1 pullback EMA20
  Manage: BE@+20p → 5-bar trail
  ATR: 34.73 · Hold: 4-24h · H1
+
+
+=== 2026-12-10T09:30:42.586818+00:00 ===
+📋 Near-Miss (1 blocked)
+ 🚫 open_cap (1)
+   · — FILTER: already 1 open (max 1)
