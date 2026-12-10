@@ -274,3 +274,33 @@ ADX 19
    · SHORT 🎯 INTRADAY: H1 reject EMA20
  🚫 open_cap (1)
    · — FILTER: already 1 open (max 1)
+
+
+=== 2026-12-10T11:00:48.927782+00:00 ===
+📋 Near-Miss (1 blocked)
+ 🚫 open_cap (1)
+   · — FILTER: already 1 open (max 1)
+
+🔓 GOLD — Active
+⏰ 2026-12-10 16:00 PKT
+💰 Spot: 3777.72
+
+📊 Market:
+ H1 RSI 31 · ATR $23.73 · ADX 19 (TREND)
+ Bias: M15 -0.33 · H1 +0.33 · H4 +0.33 · D1 -0.33
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: -0.01% (USD flat)
+ Volume: 0.28x (DEAD → grade penalty) (Yahoo GC=F)
+ Source: TwelveData
+
+🔓 OPEN (1)
+ · 🟢 LONG @ 3770.31 [A] · BE@+50p (clamp 186p)
+   SL 3770.31 · TP1 3778.31 · TP2 3786.31 · BE✓
+   Now 3777.72 → +74p
+
+📊 STATS (73)
+ W:24 L:29 BE:19 Exp:1 · Win 45% · +1154p
+ PF:1.47 · RF:1.97 · MaxDD:587p

@@ -4,7 +4,7 @@
       "kind": "scalp",
       "side": "LONG",
       "entry": 3770.31256,
-      "sl": 3762.31256,
+      "sl": 3770.31256,
       "sl_initial": 3762.31256,
       "tp1": 3778.31256,
       "tp2": 3786.31256,
@@ -37,7 +37,9 @@
         "d1": -0.3333333333333333,
         "adx": 19.3
       },
-      "volume_at_entry": null
+      "volume_at_entry": null,
+      "be_moved": true,
+      "sl_moved_to_be": true
     }
   ],
   "history": [
@@ -2427,11 +2429,11 @@
     "breakeven": 19,
     "total_pips": 1154.3
   },
-  "last_heartbeat": "2026-12-10T10:00:34.447496+00:00",
+  "last_heartbeat": "2026-12-10T11:00:37.833982+00:00",
   "last_c_warning": null,
   "last_abort": {
     "key": "state_fail",
     "ts": "2026-12-10T05:30:30.682619+00:00"
   },
-  "last_near_miss": "2026-12-10T10:45:25.253922+00:00"
+  "last_near_miss": "2026-12-10T11:00:37.833982+00:00"
 }
