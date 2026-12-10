@@ -326,3 +326,34 @@ ADX 19
 === 2026-12-10T11:45:34.642766+00:00 ===
 📈 RESULT(S)
  🟡 BREAKEVEN · BUY 3782.58 → 3782.58 (+0p) · 0.5h
+
+
+=== 2026-12-10T12:00:53.097123+00:00 ===
+📋 Near-Miss (3 blocked)
+ 🚫 H4 gate (1)
+   · SHORT ⚡ SCALP: M15 reject EMA20
+ 🚫 grade_C (1)
+   · LONG 📈 TREND CONT: score 50 — 🚫 Very weak vol 0.34x
+ 🚫 duplicate (1)
+   · LONG 🎯 INTRADAY: same entry 3780.1
+
+⏸ GOLD — No position
+⏰ 2026-12-10 17:00 PKT
+💰 Spot: 3780.15
+
+📊 Market:
+ H1 RSI 35 · ATR $22.67 · ADX 19 (TREND)
+ Bias: M15 -0.33 · H1 +0.33 · H4 +1.00 · D1 -0.33
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: ✅ clear (next: Core CPI m/m in 89min)
+ DXY 4h: -0.09% (USD flat)
+ Volume: 0.34x (VERY WEAK) (Yahoo GC=F)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (75)
+ W:25 L:29 BE:20 Exp:1 · Win 46% · +1234p
+ PF:1.50 · RF:2.10 · MaxDD:587p
