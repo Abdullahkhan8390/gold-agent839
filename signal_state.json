@@ -4,7 +4,7 @@
       "kind": "intraday",
       "side": "LONG",
       "entry": 3767.18779,
-      "sl": 3737.5597085714285,
+      "sl": 3767.18779,
       "sl_initial": 3737.5597085714285,
       "tp1": 3796.8158714285714,
       "tp2": 3826.443952857143,
@@ -36,7 +36,9 @@
         "d1": -0.3333333333333333,
         "adx": 18.7
       },
-      "volume_at_entry": null
+      "volume_at_entry": null,
+      "be_moved": true,
+      "sl_moved_to_be": true
     }
   ],
   "history": [
