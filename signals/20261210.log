@@ -304,3 +304,20 @@ ADX 19
 📊 STATS (73)
  W:24 L:29 BE:19 Exp:1 · Win 45% · +1154p
  PF:1.47 · RF:1.97 · MaxDD:587p
+
+
+=== 2026-12-10T11:15:36.909295+00:00 ===
+🥇 GOLD — 2026-12-10 16:15 PKT
+Spot: 3782.58
+ADX 19
+
+📈 TREND CONT [A]
+🟢 BUY @ 3782.58 [🏆 A · 100]
+ SL: 3774.58 (80p / $8.00) · clamped 145p→80p
+ TP1: 3790.58 (1.0R · 100%)
+ Why: M15 3-bar cont (2/3b, +$6.0, RSI 58)
+ Manage: BE@+50p → 5-bar trail
+ ATR: 9.64 · Hold: 30m-4h · M15
+
+📈 RESULT(S)
+ 🟢 WIN · BUY 3770.31 → 3778.31 (+80p) · 1.0h
