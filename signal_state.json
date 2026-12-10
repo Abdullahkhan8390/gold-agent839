@@ -1,45 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "intraday",
-      "side": "LONG",
-      "entry": 3780.5754,
-      "sl": 3768.5754,
-      "sl_initial": 3768.5754,
-      "tp1": 3792.5754,
-      "tp2": 3804.5754,
-      "risk": 12.0,
-      "why": "H1 pullback EMA20",
-      "hold": "4-24h",
-      "tf": "H1",
-      "sl_pips": 120.0,
-      "atr_used": 22.668183571428667,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "target_hint": null,
-      "strategy_v": "12.8",
-      "sl_clamped_from": 358.46521785714685,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [],
-      "tp1_full_close": true,
-      "tp_policy": "weak vol 0.28x \u2192 full close TP1 \u00b7 BE@+50p",
-      "be_trigger_pips": 50.0,
-      "trail_lookback": 5,
-      "id": "L20261210124528",
-      "created_at": "2026-12-10T12:45:28.779048+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1796906728,
-      "bias_snapshot": {
-        "m15": 0.3333333333333333,
-        "h1": 0.3333333333333333,
-        "h4": 1.0,
-        "d1": -0.3333333333333333,
-        "adx": 18.9
-      },
-      "volume_at_entry": 0.28
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -2555,21 +2515,67 @@
       "exit_price": 3787.86467,
       "closed_at": "2026-12-10T12:30:30.408301+00:00",
       "age_hours": 0.3
+    },
+    {
+      "kind": "intraday",
+      "side": "LONG",
+      "entry": 3780.5754,
+      "sl": 3780.5754,
+      "sl_initial": 3768.5754,
+      "tp1": 3792.5754,
+      "tp2": 3804.5754,
+      "risk": 12.0,
+      "why": "H1 pullback EMA20",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 22.668183571428667,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "target_hint": null,
+      "strategy_v": "12.8",
+      "sl_clamped_from": 358.46521785714685,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "tp1_full_close": true,
+      "tp_policy": "weak vol 0.28x \u2192 full close TP1 \u00b7 BE@+50p",
+      "be_trigger_pips": 50.0,
+      "trail_lookback": 5,
+      "id": "L20261210124528",
+      "created_at": "2026-12-10T12:45:28.779048+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1796906728,
+      "bias_snapshot": {
+        "m15": 0.3333333333333333,
+        "h1": 0.3333333333333333,
+        "h4": 1.0,
+        "d1": -0.3333333333333333,
+        "adx": 18.9
+      },
+      "volume_at_entry": 0.28,
+      "be_moved": true,
+      "sl_moved_to_be": true,
+      "result": "BREAKEVEN",
+      "pips": 0.0,
+      "exit_price": 3780.5754,
+      "closed_at": "2026-12-10T13:15:26.892806+00:00",
+      "age_hours": 0.5
     }
   ],
   "stats": {
-    "total": 76,
+    "total": 77,
     "wins": 26,
     "losses": 29,
     "expired": 1,
-    "breakeven": 20,
+    "breakeven": 21,
     "total_pips": 1354.3
   },
-  "last_heartbeat": "2026-12-10T12:00:40.779457+00:00",
+  "last_heartbeat": "2026-12-10T13:15:26.892806+00:00",
   "last_c_warning": null,
   "last_abort": {
     "key": "state_fail",
     "ts": "2026-12-10T05:30:30.682619+00:00"
   },
-  "last_near_miss": "2026-12-10T13:00:39.995422+00:00"
+  "last_near_miss": "2026-12-10T13:15:26.892806+00:00"
 }

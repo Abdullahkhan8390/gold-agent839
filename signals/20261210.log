@@ -398,3 +398,37 @@ ADX 19
    · SHORT ⚡ SCALP: M15 reject EMA20
    · SHORT ⚡ SCALP: M15 2-bar bear
    · ... +1 more
+
+
+=== 2026-12-10T13:15:38.849845+00:00 ===
+📈 RESULT(S)
+ 🟡 BREAKEVEN · BUY 3780.58 → 3780.58 (+0p) · 0.5h
+
+📋 Near-Miss (3 blocked)
+ 🚫 H4 gate (1)
+   · SHORT 🎯 INTRADAY: H1 reject EMA20
+ 🚫 grade_C (1)
+   · LONG ⚡ SCALP: score 50 — 🚫 News blackout
+ 🚫 duplicate (1)
+   · LONG ⚡ SCALP: same entry 3787.6
+
+⏸ GOLD — No position
+⏰ 2026-12-10 18:15 PKT
+💰 Spot: 3787.59
+
+📊 Market:
+ H1 RSI 34 · ATR $23.73 · ADX 18 (TREND)
+ Bias: M15 +0.33 · H1 +0.33 · H4 +1.00 · D1 -0.33
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: 🚫 BLACKOUT — Core CPI m/m in 14min
+ DXY 4h: +0.12% (USD firm → Gold mild bearish)
+ Volume: N/A
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (77)
+ W:26 L:29 BE:21 Exp:1 · Win 47% · +1354p
+ PF:1.55 · RF:2.31 · MaxDD:587p
