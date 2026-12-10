@@ -113,3 +113,25 @@
 === 2026-12-10T05:32:08.321053+00:00 ===
 🚨 GOLD ABORT
 State failed.
+
+
+=== 2026-12-10T06:30:33.324900+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-10 11:30 PKT
+💰 Spot: 3777.15
+
+📊 Market:
+ H1 RSI 46 · ATR $33.39 · ADX 17 (CHOP)
+ Bias: M15 -1.00 · H1 +0.33 · H4 +1.00 · D1 -0.33
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: +0.03% (USD flat)
+ Volume: 0.11x (DEAD → grade penalty)
+
+🔓 OPEN: 0
+
+📊 STATS (72)
+ W:24 L:29 BE:18 Exp:1 · Win 45% · +1154p
+ PF:1.47 · RF:1.97 · MaxDD:587p
