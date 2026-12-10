@@ -199,3 +199,17 @@ State failed.
 📊 STATS (72)
  W:24 L:29 BE:18 Exp:1 · Win 45% · +1154p
  PF:1.47 · RF:1.97 · MaxDD:587p
+
+
+=== 2026-12-10T09:15:35.337808+00:00 ===
+🥇 GOLD — 2026-12-10 14:15 PKT
+Spot: 3767.19
+ADX 19
+
+🎯 INTRADAY [A]
+🟢 BUY @ 3767.19 [🏆 A · 100]
+ SL: 3737.56 (296p / $29.63) · structure
+ TP1: 3796.82 (1.0R · 100%)
+ Why: H1 pullback EMA20
+ Manage: BE@+20p → 5-bar trail
+ ATR: 34.73 · Hold: 4-24h · H1
