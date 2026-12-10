@@ -1,21 +1,12 @@
 #!/usr/bin/env python3
-""" agent.py v12.7 — Systematic Framework + Near-Miss (own cooldown)
+""" agent.py v12.8 — SL clamp + BE 50p + trail buffer fix
 
-v12.7 CHANGES (over v12.6):
-  - Near-miss digest has its OWN 30-min cooldown (NEAR_MISS_HOURS=0.5)
-  - Sends during quiet runs too — visibility without spam
-  - Quiet message now tells you WHEN next heartbeat is due
-  - No more "[quiet]" with zero context
-
-v12.6 CHANGES:
-  - format_near_miss_summary() for Telegram
-  - Near-miss appended to sections when heartbeat due
-
-v12.5 CHANGES:
-  - probe() 3-tuple fix
-  - reversal 3-tuple fix
-  - main() bogus unpack removed
-  - compression m["atr"] guard
+v12.8 CHANGES (over v12.7):
+  - FIX: CFG min/max_pips now ENFORCED in build() — SL no longer 296p
+  - FIX: BE_TRIGGER_PIPS 20 → 50 (matches user preference)
+  - FIX: TRAIL_BUFFER now pip-capped [10p, 20p] — was ATR-based (104p, never fired)
+  - NEW: sl_clamped_from shown in signal/Telegram (e.g. "clamped 296p→120p")
+  - NEW: [sl-clamp] console log per clamped signal
 """
 import os, json, datetime, requests
 from collections import defaultdict
@@ -36,7 +27,7 @@ MAX_HOURS_OPEN = 24
 MAX_SL_PIPS = 150
 STATE_FILE = "signal_state.json"
 HEARTBEAT_HOURS = 1
-NEAR_MISS_HOURS = 0.5        # NEW v12.7
+NEAR_MISS_HOURS = 0.5
 NEWS_BUFFER_MIN = 30
 DXY_CONFLICT_PCT = 0.4
 VOLUME_WEAK_RATIO = 0.8
@@ -81,9 +72,14 @@ STRUCT_LOOKBACK = 8
 STRUCT_BUFFER_ATR = 0.50
 STRUCT_MIN_ATR = 0.50
 STRUCT_MAX_ATR = 2.50
-BE_TRIGGER_PIPS = 20.0
-TRAIL_LOOKBACK = 5
-TRAIL_BUFFER_ATR = 0.30
+
+# ===== V12.8: BE + trail tuning =====
+BE_TRIGGER_PIPS      = 50.0    # was 20.0 — move SL to BE at +50p
+TRAIL_LOOKBACK       = 5
+TRAIL_BUFFER_ATR     = 0.20    # was 0.30 — smaller raw buffer
+TRAIL_BUFFER_MAX_PIPS = 20.0   # NEW — cap trail buffer
+TRAIL_BUFFER_MIN_PIPS = 10.0   # NEW — floor trail buffer
+
 COMPRESSION_BARS = 20
 COMPRESSION_MAX_ATR = 1.50
 COMPRESSION_BREAK_MIN = 0.10
@@ -94,7 +90,7 @@ BASE_BREAK_MIN = 0.10
 TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
-STRATEGY_V = "12.7"
+STRATEGY_V = "12.8"
 
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
@@ -154,7 +150,6 @@ def print_near_miss_summary():
 
 
 def format_near_miss_summary(max_per_stage=2, max_stages=5):
-    """Compact near-miss text for Telegram — omitted if empty."""
     if not _NEAR_MISSES:
         return ""
     by_stage = defaultdict(list)
@@ -179,13 +174,6 @@ def format_near_miss_summary(max_per_stage=2, max_stages=5):
 
 
 # ==================== LABELS ====================
-def bias_label(v):
-    if v >= 0.8: return "STRONG BULL"
-    if v >= 0.2: return "BULL"
-    if v <= -0.8: return "STRONG BEAR"
-    if v <= -0.2: return "BEAR"
-    return "NEUTRAL"
-
 def dxy_label(v):
     if v is None: return "N/A"
     if v > 0.5: return f"{v:+.2f}% (USD STRONG → Gold bearish)"
@@ -297,6 +285,7 @@ def fetch_deriv_tick():
     except Exception:
         _DERIV_FAILED = True
     return None
+
 
 # ==================== DATA FETCH ====================
 def fetch(interval, rng, symbol="GC=F", use_periods=False, server="query1"):
@@ -482,6 +471,15 @@ def compute_adx(bars, period=14):
     return adx
 
 
+# ==================== V12.8: TRAIL BUFFER HELPER ====================
+def trail_buffer(atr_ref):
+    """Pip-capped trail buffer. Prevents 100p+ buffer from killing trailing."""
+    raw = TRAIL_BUFFER_ATR * atr_ref
+    lo = TRAIL_BUFFER_MIN_PIPS * PIP
+    hi = TRAIL_BUFFER_MAX_PIPS * PIP
+    return max(lo, min(hi, raw))
+
+
 # ==================== STRUCTURE SL ====================
 def structure_sl(bars, side, entry, atr_val,
                  lookback=STRUCT_LOOKBACK, buffer=STRUCT_BUFFER_ATR,
@@ -552,7 +550,6 @@ def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_
         "atr": atr_val, "latest_close": bars[-1]["c"],
     }
 
-
 def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
     if not m5_bars or len(m5_bars) < 30: return []
     comp = detect_compression(m5_bars)
@@ -591,7 +588,6 @@ def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
         "range_atr": range_atr, "avg_body_atr": avg_body,
         "atr": atr_val, "latest_close": bars[-1]["c"],
     }
-
 
 def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
     if not m30_bars or len(m30_bars) < 25: return []
@@ -664,7 +660,6 @@ def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
                             best = cand
         if best: return best
     return None
-
 
 def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
     if not m15_bars or len(m15_bars) < 30: return []
@@ -795,7 +790,7 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
     print("──────────────────────")
 
 
-# ==================== BUILD / PROBE ====================
+# ==================== BUILD / PROBE — V12.8 SL CLAMP ====================
 def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
           target_hint=None, bypass_rsi_cap=False, finder=None):
     finder = finder or kind
@@ -812,14 +807,36 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
         if side == "SHORT" and rsi <= RSI_ENTRY_MIN_SHORT:
             _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≤ {RSI_ENTRY_MIN_SHORT}")
             return None
-    sl = structure_sl(struct_bars or tf.get("_bars"), side, p, a)
-    if sl is None:
+
+    # --- Structure SL (raw) ---
+    sl_raw = structure_sl(struct_bars or tf.get("_bars"), side, p, a)
+    if sl_raw is None:
         _miss(side, finder, "structure_sl", "SL invalid")
         return None
-    risk = abs(p - sl)
+    risk_raw = abs(p - sl_raw)
+
+    # --- V12.8: ENFORCE CFG min/max pips ---
+    min_p = cfg["min_pips"] * PIP
+    max_p = cfg["max_pips"] * PIP
+    clamped_from = None
+    if risk_raw < min_p:
+        sl = p - min_p if side == "LONG" else p + min_p
+        risk = min_p
+        print(f"[sl-clamp] {finder} {side}: {risk_raw/PIP:.0f}p → {min_p/PIP:.0f}p (min expand)")
+    elif risk_raw > max_p:
+        sl = p - max_p if side == "LONG" else p + max_p
+        risk = max_p
+        clamped_from = risk_raw / PIP
+        print(f"[sl-clamp] {finder} {side}: {risk_raw/PIP:.0f}p → {max_p/PIP:.0f}p (max clamp)")
+    else:
+        sl = sl_raw
+        risk = risk_raw
+
     if risk < PIP * 20:
         _miss(side, finder, "min_risk", f"risk {risk/PIP:.0f}p < 20p")
         return None
+
+    # --- TP from target_hint or R-multiple ---
     if target_hint is not None:
         if side == "LONG":
             tp2 = target_hint
@@ -840,11 +857,11 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
         "sl_pips": round(risk / PIP, 1), "atr_used": a,
         "tp1_r": tp1_r, "tp2_r": tp2_r, "target_hint": target_hint,
         "strategy_v": STRATEGY_V,
+        "sl_clamped_from": clamped_from,
     }
 
 
 def probe(name, finder, args, kwargs, long_ok, short_ok, build_fn, cands):
-    """Run finder with real gates + hypothetical (both-True) to log H4-gate near-misses."""
     hits = finder(*args, long_ok=long_ok, short_ok=short_ok, **kwargs)
     sides = set(h[0] for h in hits)
     for h in hits:
@@ -1129,7 +1146,7 @@ def shadow_log(sig, notes, now):
         print(f"[shadow] {e}")
 
 
-# ==================== STATE MGMT ====================
+# ==================== STATE ====================
 def load_state():
     st = {"open_signals": [], "history": [],
           "stats": {"total": 0, "wins": 0, "losses": 0, "expired": 0,
@@ -1169,21 +1186,16 @@ def should_notify_abort(st, category, now):
     st["last_abort"] = {"key": category, "ts": now.isoformat()}
     return True
 
-
 def should_send_near_miss(st, now):
-    """v12.7: True if near-miss digest has its own cooldown expired."""
-    if not _NEAR_MISSES:
-        return False
+    if not _NEAR_MISSES: return False
     last = st.get("last_near_miss")
-    if not last:
-        return True
+    if not last: return True
     try:
         lt = datetime.datetime.fromisoformat(last)
         if lt.tzinfo is None: lt = lt.replace(tzinfo=UTC)
         return (now - lt).total_seconds() >= NEAR_MISS_HOURS * 3600
     except Exception:
         return True
-
 
 def compute_perf(st):
     hist = st.get("history") or []
@@ -1230,7 +1242,7 @@ def circuit_breaker(st, now):
     return None
 
 
-# ==================== OPEN TRADE MANAGER ====================
+# ==================== TP POLICY ====================
 def apply_tp_policy(sig, ctx):
     vol = ctx.get("volume_ratio")
     kind = sig["kind"]
@@ -1261,6 +1273,7 @@ def apply_tp_policy(sig, ctx):
     return sig
 
 
+# ==================== OPEN TRADE MANAGER ====================
 def _resolve_sig(sig, hit, exit_p, tp2, entry, sl, risk, now, age, tp1_done):
     if hit == "SL":
         if tp1_done:
@@ -1305,6 +1318,8 @@ def check_open_signals(st, price, now, bars=None):
         full_close = sig.get("tp1_full_close", False)
         is_v12 = sig.get("strategy_v", "").startswith("12.")
         atr_ref = sig.get("atr_used", 10.0)
+        be_pips = sig.get("be_trigger_pips", BE_TRIGGER_PIPS)
+        be_trigger = be_pips * PIP
 
         if not sig.get("sl_initial"):
             sig["sl_initial"] = sl
@@ -1333,14 +1348,14 @@ def check_open_signals(st, price, now, bars=None):
                         and (b["t"] + M15_BAR_SECONDS) <= expiry_ts]
             for bar in new_bars:
                 if is_v12 and not sig.get("be_moved"):
-                    if side == "LONG" and bar["h"] >= entry + BE_TRIGGER_PIPS * PIP:
+                    if side == "LONG" and bar["h"] >= entry + be_trigger:
                         sig["sl"] = entry; sig["be_moved"] = True
                         sig["sl_moved_to_be"] = True; sl = entry
-                        print(f"[BE] {sig.get('id','?')} LONG bar-hit +{BE_TRIGGER_PIPS:.0f}p")
-                    elif side == "SHORT" and bar["l"] <= entry - BE_TRIGGER_PIPS * PIP:
+                        print(f"[BE] {sig.get('id','?')} LONG bar-hit +{be_pips:.0f}p")
+                    elif side == "SHORT" and bar["l"] <= entry - be_trigger:
                         sig["sl"] = entry; sig["be_moved"] = True
                         sig["sl_moved_to_be"] = True; sl = entry
-                        print(f"[BE] {sig.get('id','?')} SHORT bar-hit +{BE_TRIGGER_PIPS:.0f}p")
+                        print(f"[BE] {sig.get('id','?')} SHORT bar-hit +{be_pips:.0f}p")
 
                 recent_lows.append(bar["l"])
                 if len(recent_lows) > TRAIL_LOOKBACK: recent_lows.pop(0)
@@ -1348,12 +1363,13 @@ def check_open_signals(st, price, now, bars=None):
                 if len(recent_highs) > TRAIL_LOOKBACK: recent_highs.pop(0)
 
                 if is_v12 and sig.get("be_moved") and len(recent_lows) >= TRAIL_LOOKBACK:
+                    buf = trail_buffer(atr_ref)
                     if side == "LONG":
-                        t = min(recent_lows) - TRAIL_BUFFER_ATR * atr_ref
+                        t = min(recent_lows) - buf
                         if t > sl:
                             sig["sl"] = t; sl = t; sig["trail_active"] = True
                     else:
-                        t = max(recent_highs) + TRAIL_BUFFER_ATR * atr_ref
+                        t = max(recent_highs) + buf
                         if t < sl:
                             sig["sl"] = t; sl = t; sig["trail_active"] = True
 
@@ -1420,18 +1436,19 @@ def check_open_signals(st, price, now, bars=None):
 
         if is_v12 and hit is None:
             if not sig.get("be_moved"):
-                if side == "LONG" and price >= entry + BE_TRIGGER_PIPS * PIP:
+                if side == "LONG" and price >= entry + be_trigger:
                     sig["sl"] = entry; sig["be_moved"] = True
                     sig["sl_moved_to_be"] = True; sl = entry
-                elif side == "SHORT" and price <= entry - BE_TRIGGER_PIPS * PIP:
+                elif side == "SHORT" and price <= entry - be_trigger:
                     sig["sl"] = entry; sig["be_moved"] = True
                     sig["sl_moved_to_be"] = True; sl = entry
             if sig.get("be_moved") and len(recent_lows) >= TRAIL_LOOKBACK:
+                buf = trail_buffer(atr_ref)
                 if side == "LONG":
-                    t = min(recent_lows) - TRAIL_BUFFER_ATR * atr_ref
+                    t = min(recent_lows) - buf
                     if t > sl: sig["sl"] = t; sl = t; sig["trail_active"] = True
                 else:
-                    t = max(recent_highs) + TRAIL_BUFFER_ATR * atr_ref
+                    t = max(recent_highs) + buf
                     if t < sl: sig["sl"] = t; sl = t; sig["trail_active"] = True
 
         if hit is None:
@@ -1549,16 +1566,22 @@ def fmt_signal(sig, notes=None):
     arrow = "🟢 BUY" if sig["side"] == "LONG" else "🔴 SELL"
     grade = sig.get("grade", "?")
     badge = {"A": "🏆 A", "B": "⚠️ B", "C": "🟡 C", "D": "⚪ D"}.get(grade, grade)
+    # V12.8: Show SL clamp reason
+    if sig.get("sl_clamped_from"):
+        sl_desc = f"clamped {sig['sl_clamped_from']:.0f}p→{pips:.0f}p"
+    else:
+        sl_desc = "structure"
     if sig.get("tp1_full_close"):
         tp_lines = f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 100%)\n"
     else:
         tp_lines = (f" TP1: {sig['tp1']:.2f} ({sig.get('tp1_r',1.0):.1f}R · 50%+trail)\n"
                     f" TP2: {sig['tp2']:.2f} ({sig.get('tp2_r',2.0):.1f}R · trail)\n")
+    be_pips = sig.get("be_trigger_pips", BE_TRIGGER_PIPS)
     return (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]\n"
-            f" SL: {sig['sl']:.2f} ({pips:.0f}p / ${sig['risk']:.2f}) · structure\n"
+            f" SL: {sig['sl']:.2f} ({pips:.0f}p / ${sig['risk']:.2f}) · {sl_desc}\n"
             f"{tp_lines}"
             f" Why: {sig['why']}\n"
-            f" Manage: BE@+{BE_TRIGGER_PIPS:.0f}p → 5-bar trail\n"
+            f" Manage: BE@+{be_pips:.0f}p → 5-bar trail\n"
             f" ATR: {sig.get('atr_used',0):.2f} · Hold: {sig['hold']} · {sig['tf']}"
             + (("\n " + "\n ".join(notes)) if notes else ""))
 
@@ -1649,7 +1672,9 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
             tag = ""
             if s.get("trail_active"): tag = " · 📈 trailing"
             elif s.get("be_moved"): tag = " · BE✓"
-            lines.append(f" · {arr} {s['side']} @ {s['entry']:.2f} [{s.get('grade','?')}]")
+            be_pips = s.get("be_trigger_pips", BE_TRIGGER_PIPS)
+            clamp_tag = f" (clamp {s['sl_clamped_from']:.0f}p)" if s.get("sl_clamped_from") else ""
+            lines.append(f" · {arr} {s['side']} @ {s['entry']:.2f} [{s.get('grade','?')}] · BE@+{be_pips:.0f}p{clamp_tag}")
             lines.append(f"   SL {s['sl']:.2f} · TP1 {s['tp1']:.2f} · TP2 {s['tp2']:.2f}{tag}")
             lines.append(f"   Now {spot:.2f} → {pnl:+.0f}p")
     else:
@@ -1662,7 +1687,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
 # ==================== MAIN ====================
 def main():
     _NEAR_MISSES.clear()
-    print(f"=== agent.py v{STRATEGY_V} · Systematic Framework (Near-Miss) ===")
+    print(f"=== agent.py v{STRATEGY_V} · SL-Clamped + BE@50p + Trail-Fixed ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
     if not is_market_open(now):
@@ -1845,7 +1870,6 @@ def main():
 
     save_state(st)
 
-    # ---- Assemble sections (fresh events) ----
     sections = []
     if to_fire:
         head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}\nADX {regime_val:.0f}"
@@ -1859,7 +1883,6 @@ def main():
 
     print_near_miss_summary()
 
-    # ---- Heartbeat timing ----
     last_hb = st.get("last_heartbeat")
     should_hb = True
     if last_hb:
@@ -1871,13 +1894,11 @@ def main():
         except Exception:
             pass
 
-    # ---- Build what to send ----
     nm_text = format_near_miss_summary()
     parts_to_send = []
     sent_tag = []
 
     if sections:
-        # Fresh event — always send
         parts_to_send.extend(sections)
         if to_fire: sent_tag.append(f"signal×{len(to_fire)}")
         if tp1_events: sent_tag.append(f"TP1×{len(tp1_events)}")
@@ -1894,7 +1915,6 @@ def main():
             st["last_heartbeat"] = now.isoformat()
             sent_tag.append("heartbeat")
     elif should_hb:
-        # No event, heartbeat due
         if nm_text:
             parts_to_send.append(nm_text)
             st["last_near_miss"] = now.isoformat()
@@ -1906,7 +1926,6 @@ def main():
         st["last_heartbeat"] = now.isoformat()
         sent_tag.append("heartbeat")
     elif nm_text and should_send_near_miss(st, now):
-        # v12.7: quiet run — send near-miss digest (own 30-min cooldown)
         parts_to_send.append(nm_text)
         st["last_near_miss"] = now.isoformat()
         sent_tag.append("near-miss only")
