@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-""" agent.py v12.6 — Systematic Framework + Near-Miss Visibility + Telegram Near-Miss
+""" agent.py v12.7 — Systematic Framework + Near-Miss (own cooldown)
 
-v12.6 CHANGES (over v12.5):
-  - NEW: format_near_miss_summary() — compact near-miss text for Telegram
-  - main() appends near-miss to sections when heartbeat is due
-  - So Telegram shows WHY signals were blocked (1x/hour max)
+v12.7 CHANGES (over v12.6):
+  - Near-miss digest has its OWN 30-min cooldown (NEAR_MISS_HOURS=0.5)
+  - Sends during quiet runs too — visibility without spam
+  - Quiet message now tells you WHEN next heartbeat is due
+  - No more "[quiet]" with zero context
 
-v12.5 CHANGES (over v12.4):
-  - FIX: probe() now appends 3-tuple (name, emoji, sig) — was 2-tuple
-  - FIX: reversal finder now appends 3-tuple — was 2-tuple
-  - FIX: main() removed bogus "found_raw" 3→2 unpack line
-  - FIX: compression probe guards "m is not None" + uses m["atr"]
-  - NEAR-MISS order includes picked_higher + scan_blocked
+v12.6 CHANGES:
+  - format_near_miss_summary() for Telegram
+  - Near-miss appended to sections when heartbeat due
 
-DATA SOURCE:
-  1. Deriv WebSocket  (primary)
-  2. TwelveData       (fallback)
-  3. Yahoo Finance    (last resort — volume unreliable off-hours)
+v12.5 CHANGES:
+  - probe() 3-tuple fix
+  - reversal 3-tuple fix
+  - main() bogus unpack removed
+  - compression m["atr"] guard
 """
 import os, json, datetime, requests
 from collections import defaultdict
@@ -37,6 +36,7 @@ MAX_HOURS_OPEN = 24
 MAX_SL_PIPS = 150
 STATE_FILE = "signal_state.json"
 HEARTBEAT_HOURS = 1
+NEAR_MISS_HOURS = 0.5        # NEW v12.7
 NEWS_BUFFER_MIN = 30
 DXY_CONFLICT_PCT = 0.4
 VOLUME_WEAK_RATIO = 0.8
@@ -94,7 +94,7 @@ BASE_BREAK_MIN = 0.10
 TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
-STRATEGY_V = "12.6"
+STRATEGY_V = "12.7"
 
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
@@ -1134,7 +1134,8 @@ def load_state():
     st = {"open_signals": [], "history": [],
           "stats": {"total": 0, "wins": 0, "losses": 0, "expired": 0,
                     "breakeven": 0, "total_pips": 0},
-          "last_heartbeat": None, "last_c_warning": None, "last_abort": None}
+          "last_heartbeat": None, "last_c_warning": None, "last_abort": None,
+          "last_near_miss": None}
     if not os.path.exists(STATE_FILE): return st
     try: loaded = json.load(open(STATE_FILE))
     except Exception: return st
@@ -1148,6 +1149,7 @@ def load_state():
     st["last_heartbeat"] = loaded.get("last_heartbeat")
     st["last_c_warning"] = loaded.get("last_c_warning")
     st["last_abort"] = loaded.get("last_abort")
+    st["last_near_miss"] = loaded.get("last_near_miss")
     return st
 
 def save_state(st):
@@ -1166,6 +1168,22 @@ def should_notify_abort(st, category, now):
             pass
     st["last_abort"] = {"key": category, "ts": now.isoformat()}
     return True
+
+
+def should_send_near_miss(st, now):
+    """v12.7: True if near-miss digest has its own cooldown expired."""
+    if not _NEAR_MISSES:
+        return False
+    last = st.get("last_near_miss")
+    if not last:
+        return True
+    try:
+        lt = datetime.datetime.fromisoformat(last)
+        if lt.tzinfo is None: lt = lt.replace(tzinfo=UTC)
+        return (now - lt).total_seconds() >= NEAR_MISS_HOURS * 3600
+    except Exception:
+        return True
+
 
 def compute_perf(st):
     hist = st.get("history") or []
@@ -1827,6 +1845,7 @@ def main():
 
     save_state(st)
 
+    # ---- Assemble sections (fresh events) ----
     sections = []
     if to_fire:
         head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}\nADX {regime_val:.0f}"
@@ -1840,6 +1859,7 @@ def main():
 
     print_near_miss_summary()
 
+    # ---- Heartbeat timing ----
     last_hb = st.get("last_heartbeat")
     should_hb = True
     if last_hb:
@@ -1850,26 +1870,72 @@ def main():
                 should_hb = False
         except Exception:
             pass
-    if not sections and not should_hb:
-        print("[quiet]"); return
 
+    # ---- Build what to send ----
     nm_text = format_near_miss_summary()
-    if nm_text and should_hb:
-        sections.append(nm_text)
+    parts_to_send = []
+    sent_tag = []
 
-    hb = build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event,
-                         news_events, dxy_change, volume_ratio, now, now_pkt,
-                         regime_val, long_ok, short_ok, live_src=live_src)
-    sections.append(hb)
-    send_tg("\n\n".join(sections))
-    st["last_heartbeat"] = now.isoformat()
+    if sections:
+        # Fresh event — always send
+        parts_to_send.extend(sections)
+        if to_fire: sent_tag.append(f"signal×{len(to_fire)}")
+        if tp1_events: sent_tag.append(f"TP1×{len(tp1_events)}")
+        if resolved: sent_tag.append(f"result×{len(resolved)}")
+        if should_hb:
+            if nm_text:
+                parts_to_send.append(nm_text)
+                st["last_near_miss"] = now.isoformat()
+            parts_to_send.append(build_heartbeat(st, spot, m, hh, h4s, dd,
+                                                news_ok, news_event, news_events,
+                                                dxy_change, volume_ratio, now, now_pkt,
+                                                regime_val, long_ok, short_ok,
+                                                live_src=live_src))
+            st["last_heartbeat"] = now.isoformat()
+            sent_tag.append("heartbeat")
+    elif should_hb:
+        # No event, heartbeat due
+        if nm_text:
+            parts_to_send.append(nm_text)
+            st["last_near_miss"] = now.isoformat()
+        parts_to_send.append(build_heartbeat(st, spot, m, hh, h4s, dd,
+                                            news_ok, news_event, news_events,
+                                            dxy_change, volume_ratio, now, now_pkt,
+                                            regime_val, long_ok, short_ok,
+                                            live_src=live_src))
+        st["last_heartbeat"] = now.isoformat()
+        sent_tag.append("heartbeat")
+    elif nm_text and should_send_near_miss(st, now):
+        # v12.7: quiet run — send near-miss digest (own 30-min cooldown)
+        parts_to_send.append(nm_text)
+        st["last_near_miss"] = now.isoformat()
+        sent_tag.append("near-miss only")
+
+    if not parts_to_send:
+        wait_min = 0
+        if last_hb:
+            try:
+                lt = datetime.datetime.fromisoformat(last_hb)
+                if lt.tzinfo is None: lt = lt.replace(tzinfo=UTC)
+                wait_min = max(0, int(HEARTBEAT_HOURS * 60 - (now - lt).total_seconds() / 60))
+            except Exception:
+                pass
+        nm_wait = "n/a"
+        lnn = st.get("last_near_miss")
+        if lnn:
+            try:
+                lt2 = datetime.datetime.fromisoformat(lnn)
+                if lt2.tzinfo is None: lt2 = lt2.replace(tzinfo=UTC)
+                nm_wait = f"{max(0, int(NEAR_MISS_HOURS * 60 - (now - lt2).total_seconds() / 60))}min"
+            except Exception:
+                pass
+        print(f"[quiet] no event · heartbeat in {wait_min}min · near-miss in {nm_wait}")
+        save_state(st)
+        return
+
+    send_tg("\n\n".join(parts_to_send))
     save_state(st)
-    tag = []
-    if to_fire: tag.append(f"signal×{len(to_fire)}")
-    if tp1_events: tag.append(f"TP1×{len(tp1_events)}")
-    if resolved: tag.append(f"result×{len(resolved)}")
-    tag.append("heartbeat")
-    print(f"→ sent ({' + '.join(tag)})")
+    print(f"→ sent ({' + '.join(sent_tag)})")
 
 
 if __name__ == "__main__":
