@@ -1,14 +1,25 @@
 #!/usr/bin/env python3
-""" agent.py v12.9 — M5 CHoCH Regime Filter + Full Grading
+""" agent.py v12.9.1 — M5 CHoCH + Cooldown Bypass + Full Grading
+
+v12.9.1 CHANGES (over v12.9):
+  - FIX: recent_loss_cooldown is side-aware + M5 CHoCH bypass
+         (loss LONG + CHoCH SHORT → allow, no revenge)
+  - FIX: [dir] log separates H4 gate from final gate
+  - NEW: [cooldown] bypass / blocked log line
+  - CLEANUP: diag-dir label
 
 v12.9 CHANGES (over v12.8):
-  - NEW: M5 CHoCH regime detection (find_pivots + scoring)
-  - NEW: apply_m5_override — M5 DOWN blocks LONG, SHORT flips to fade
-  - NEW: filter_fade_mode — fade side allows only pullback/reject
-  - NEW: grade_signal fade cap 82 + continuation penalties
-  - NEW: heartbeat shows M5 state line
-  - FIX (12.8.1): D1 bias penalty, M15 momentum contradiction, Vol N/A -5
-  - KEPT (12.8): SL clamp to CFG min/max, BE@+50p, trail buffer [10-20p]
+  - M5 CHoCH regime detection (find_pivots + scoring)
+  - apply_m5_override — M5 DOWN blocks LONG, SHORT flips to fade
+  - filter_fade_mode — fade side allows only pullback/reject
+  - grade_signal fade cap 82 + continuation penalties
+  - heartbeat shows M5 state line
+
+v12.8 KEPT:
+  - SL clamp to CFG min/max, BE@+50p, trail buffer [10-20p]
+
+v12.8.1 KEPT:
+  - D1 bias penalty, M15 momentum contradiction, Vol N/A -5
 """
 import os, json, datetime, requests
 from collections import defaultdict
@@ -100,7 +111,7 @@ M5_BREAK_AGE_MAX = 15
 M5_MOM_MULT = 1.0
 M5_PTS_THRESHOLD = 3
 
-STRATEGY_V = "12.9"
+STRATEGY_V = "12.9.1"
 
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
@@ -957,7 +968,7 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
               f"(need ≥{RSI_EXTREME_HIGH:.0f} for SHORT or ≤{RSI_EXTREME_LOW:.0f} for LONG)")
 
     print(f"[diag-dir]    long_ok={long_ok} short_ok={short_ok} "
-          f"D1_bias={dd['bias']:+.2f} (veto threshold ±{D1_VETO_THRESHOLD})")
+          f"D1_bias={dd['bias']:+.2f} (veto ±{D1_VETO_THRESHOLD})")
     print("──────────────────────")
 
 
@@ -1437,7 +1448,12 @@ def compute_perf(st):
     rf = (cum / max_dd) if max_dd > 0 else 0.0
     return {"pf": pf, "rf": rf, "max_dd": max_dd, "net": cum}
 
-def recent_loss_cooldown(st, now):
+def recent_loss_cooldown(st, now, fade_side=None):
+    """v12.9.1: side-aware + M5 CHoCH bypass.
+
+    - Same-side re-entry after loss → blocked (revenge protection)
+    - Opposite-side via fresh M5 CHoCH → bypass (new regime, not revenge)
+    """
     if not st.get("history"): return None
     for h in reversed(st["history"]):
         if h.get("result") == "LOSS":
@@ -1446,7 +1462,13 @@ def recent_loss_cooldown(st, now):
                 if ct.tzinfo is None: ct = ct.replace(tzinfo=UTC)
                 mins = (now - ct).total_seconds() / 60.0
                 if mins < POST_LOSS_COOLDOWN_MIN:
-                    return f"post-loss cooldown {mins:.0f}min"
+                    lost_side = h.get("side", "?")
+                    # CHoCH opposite to loss → bypass
+                    if fade_side and fade_side != lost_side:
+                        print(f"[cooldown] ✅ bypass — M5 CHoCH {fade_side} "
+                              f"opposite to loss {lost_side} ({mins:.0f}min ago)")
+                        return None
+                    return f"post-loss cooldown {mins:.0f}min ({lost_side} side)"
             except Exception:
                 pass
             return None
@@ -1917,7 +1939,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
 # ==================== MAIN ====================
 def main():
     _NEAR_MISSES.clear()
-    print(f"=== agent.py v{STRATEGY_V} · M5 CHoCH + SL-Clamp + BE@50p ===")
+    print(f"=== agent.py v{STRATEGY_V} · M5 CHoCH + Cooldown Bypass + SL-Clamp ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
     if not is_market_open(now):
@@ -1978,25 +2000,31 @@ def main():
     print(f"[regime] H1 ADX {regime_val:.0f} → "
           f"{'TREND' if regime_ok else 'CHOP → alts active'}")
 
-    long_ok, short_ok = get_direction(h4s)
-    print(f"[dir] H4 EMA50 gate · LONG={long_ok} SHORT={short_ok}")
+    # ---- v12.9.1: direction gate, H4 + M5 CHoCH ----
+    long_ok_h4, short_ok_h4 = get_direction(h4s)
 
-    # ---- v12.9: M5 CHoCH regime filter ----
     m5_regime = detect_m5_regime(m5)
-    m5_override = apply_m5_override(long_ok, short_ok, m5_regime)
+    m5_override = apply_m5_override(long_ok_h4, short_ok_h4, m5_regime)
     long_ok  = m5_override["long_ok"]
     short_ok = m5_override["short_ok"]
     fade_side = None
     if m5_override["fade_short"]: fade_side = "SHORT"
     if m5_override["fade_long"]:  fade_side = "LONG"
 
+    print(f"[dir] H4 gate · LONG={long_ok_h4} SHORT={short_ok_h4} "
+          f"→ final LONG={long_ok} SHORT={short_ok}")
     print(f"[m5] state={m5_regime['state']} choch={m5_regime['choch']} "
           f"score bull={m5_regime['bull_pts']}/bear={m5_regime['bear_pts']} "
           f"· {m5_regime['reason']}")
     if m5_override["block_reason"]:
-        print(f"[m5] ⚠️ OVERRIDE — {m5_override['block_reason']}")
-    if fade_side:
-        print(f"[m5] FADE MODE — {fade_side} pullbacks/rejects only")
+        print(f"[m5] 🚫 BLOCK — {m5_override['block_reason']}")
+    if fade_side and not m5_override.get("block_reason"):
+        flip = "SHORT" if fade_side == "SHORT" else "LONG"
+        was = short_ok_h4 if flip == "SHORT" else long_ok_h4
+        if not was:
+            print(f"[m5] ✅ {flip} UNLOCKED via M5 {m5_regime['state']} "
+                  f"(H4 was closed)")
+        print(f"[m5] 🎯 FADE MODE — {fade_side} pullbacks/rejects only")
 
     news_events = fetch_news_events()
     news_ok, news_event = check_news_blackout(now, news_events)
@@ -2029,7 +2057,9 @@ def main():
         print(f"[result] {r['result']} {r['side']} @ {r['entry']:.2f} → "
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
-    gate = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
+    # ---- v12.9.1: circuit breaker first, then side-aware cooldown ----
+    gate = (circuit_breaker(st, now)
+            or recent_loss_cooldown(st, now, fade_side=fade_side))
 
     cands = []
     if gate:
