@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
-""" agent.py v12.0 — Systematic Framework + Deriv primary data source
+""" agent.py v12.2 — Systematic Framework + Deriv primary data source
 
-DATA SOURCE (v12.1 internal):
-  1. Deriv WebSocket  (primary — unlimited, real spot XAU/USD)
-  2. TwelveData       (fallback — 800/day free tier)
+v12.2 CHANGES:
+  - ADX no longer gates scan (info only) — high-vol regimes now tradeable
+  - New finders: trend continuation + S/R break (no ADX needed)
+  - Reversal now fires on EXTREME RSI alone (counter-bias fade)
+  - RSI entry caps: LONG < 82, SHORT > 18 (was 70/30 rigid)
+  - Structure SL: capped fallback instead of reject (no more silent drops)
+  - Dynamic SL cap: min(150p, 1.5×ATR) up to 300p hard limit
+
+DATA SOURCE:
+  1. Deriv WebSocket  (primary — unlimited)
+  2. TwelveData       (fallback)
   3. Yahoo Finance    (last resort)
 """
 import os, json, datetime, requests
@@ -51,7 +59,19 @@ KIND_HOLD_HOURS = {"scalp": 4, "intraday": 24, "reversal": 8}
 STRONG_VOL_RATIO = 1.3
 
 # ---- v12.0 constants ----
-ADX_CHOP = 20.0
+ADX_CHOP = 17.0
+
+# ---- v12.2 ALTERNATIVES: ADX no longer gates scan ----
+RSI_ENTRY_MAX_LONG  = 82.0
+RSI_ENTRY_MIN_SHORT = 18.0
+RSI_EXTREME_HIGH    = 82.0
+RSI_EXTREME_LOW     = 18.0
+MAX_SL_ATR_MULT  = 1.5
+MAX_SL_PIPS_HARD = 300.0
+SR_BREAK_MIN_ATR = 0.10
+TREND_CONT_BARS  = 3
+TREND_CONT_MIN_NET = 0.5
+
 DIR_EMA_BUFFER_ATR = 0.10
 CHASE_MAX_ATR = 0.70
 STRUCT_LOOKBACK = 8
@@ -71,7 +91,7 @@ BASE_BREAK_MIN = 0.10
 TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
-STRATEGY_V = "12.0"
+STRATEGY_V = "12.2"
 
 # ---- Deriv constants ----
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
@@ -142,7 +162,6 @@ def is_market_open(dt=None):
 
 
 # ==================== DERIV WEBSOCKET ====================
-
 def fetch_deriv(interval_name, count=500):
     global _DERIV_FAILED
     if not HAS_WS or _DERIV_FAILED: return []
@@ -181,7 +200,7 @@ def fetch_deriv(interval_name, count=500):
         print(f"[deriv] {type(e).__name__} — unreachable from this host, using fallback")
         _DERIV_FAILED = True
         return []
-                                                          
+
 def fetch_deriv_tick():
     global _DERIV_FAILED
     if not HAS_WS or _DERIV_FAILED: return None
@@ -389,12 +408,17 @@ def compute_adx(bars, period=14):
     return adx
 
 
-# ==================== v12.0 NEW: STRUCTURE SL ====================
+# ==================== v12.2: STRUCTURE SL (fallback cap, no reject) ====================
 def structure_sl(bars, side, entry, atr_val,
                  lookback=STRUCT_LOOKBACK, buffer=STRUCT_BUFFER_ATR,
                  min_atr=STRUCT_MIN_ATR, max_atr=STRUCT_MAX_ATR):
-    if not bars or len(bars) < lookback or atr_val <= 0:
+    if atr_val <= 0:
         return None
+    cap = min(MAX_SL_ATR_MULT * atr_val, MAX_SL_PIPS_HARD * PIP)
+
+    if not bars or len(bars) < lookback:
+        return entry - cap if side == "LONG" else entry + cap
+
     recent = bars[-lookback:]
     if side == "LONG":
         swing = min(b["l"] for b in recent)
@@ -402,18 +426,16 @@ def structure_sl(bars, side, entry, atr_val,
         dist = entry - sl
         if dist < min_atr * atr_val:
             sl = entry - 1.0 * atr_val
-            dist = atr_val
         elif dist > max_atr * atr_val:
-            return None
+            sl = entry - cap
     else:
         swing = max(b["h"] for b in recent)
         sl = swing + buffer * atr_val
         dist = sl - entry
         if dist < min_atr * atr_val:
             sl = entry + 1.0 * atr_val
-            dist = atr_val
         elif dist > max_atr * atr_val:
-            return None
+            sl = entry + cap
     return sl
 
 
@@ -437,7 +459,7 @@ def not_chasing(side, entry, level, atr_val):
     return 0 <= dist <= CHASE_MAX_ATR * atr_val
 
 
-# ==================== v12.0 NEW: COMPRESSION ====================
+# ==================== COMPRESSION ====================
 def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_ATR):
     if not bars or len(bars) < lookback + 10:
         return None
@@ -484,7 +506,7 @@ def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
     return out
 
 
-# ==================== v12.0 NEW: M30 BASE ====================
+# ==================== M30 BASE ====================
 def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
                 max_body_atr=BASE_MAX_BODY_ATR):
     if not bars or len(bars) < lookback + 10:
@@ -526,7 +548,7 @@ def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
     return out
 
 
-# ==================== v12.0 NEW: TREND LINE ====================
+# ==================== TREND LINE ====================
 def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
                      tol_atr=TRENDLINE_TOL_ATR, min_touches=TRENDLINE_MIN_TOUCHES):
     if not bars or len(bars) < lookback:
@@ -608,12 +630,67 @@ def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
     return out
 
 
+# ==================== v12.2 NEW: TREND CONTINUATION ====================
+def find_trend_continuation(m15, dd, long_ok, short_ok):
+    """N-bar momentum continuation — works in high ATR, no ADX needed."""
+    if not m15 or len(m15["_bars"]) < 15: return []
+    bars = m15["_bars"]; p = m15["price"]; a = m15["atr"]; rsi = m15["rsi"]
+    if a <= 0: return []
+    n = TREND_CONT_BARS
+    last_n = bars[-(n + 1):-1]
+    if len(last_n) < n: return []
+    bulls = sum(1 for b in last_n if b["c"] > b["o"])
+    bears = n - bulls
+    net = last_n[-1]["c"] - last_n[0]["o"]
+    long_ok  = long_ok  and dd["bias"] >= -D1_VETO_THRESHOLD
+    short_ok = short_ok and dd["bias"] <=  D1_VETO_THRESHOLD
+    out = []
+    if long_ok and bulls >= n - 1 and net > TREND_CONT_MIN_NET * a \
+            and rsi < RSI_ENTRY_MAX_LONG and p > m15["e20"]:
+        out.append(("LONG", f"M15 {n}-bar cont ({bulls}/{n}b, +${net:.1f}, RSI {rsi:.0f})"))
+    if short_ok and bears >= n - 1 and net < -TREND_CONT_MIN_NET * a \
+            and rsi > RSI_ENTRY_MIN_SHORT and p < m15["e20"]:
+        out.append(("SHORT", f"M15 {n}-bar cont ({bears}/{n}b, -${abs(net):.1f}, RSI {rsi:.0f})"))
+    return out
+
+
+# ==================== v12.2 NEW: S/R BREAK ====================
+def find_sr_break(m15, dd, long_ok, short_ok):
+    """Simple 20-bar S/R break — no compression required."""
+    if not m15 or len(m15["_bars"]) < 25: return []
+    bars = m15["_bars"]; p = m15["price"]; a = m15["atr"]; rsi = m15["rsi"]
+    if a <= 0: return []
+    hi20 = max(b["h"] for b in bars[-21:-1])
+    lo20 = min(b["l"] for b in bars[-21:-1])
+    long_ok  = long_ok  and dd["bias"] >= -D1_VETO_THRESHOLD
+    short_ok = short_ok and dd["bias"] <=  D1_VETO_THRESHOLD
+    out = []
+    if long_ok and p > hi20 + SR_BREAK_MIN_ATR * a and rsi < RSI_ENTRY_MAX_LONG:
+        if not_chasing("LONG", p, hi20, a):
+            out.append(("LONG", f"M15 S/R break > {hi20:.2f} (RSI {rsi:.0f})"))
+    if short_ok and p < lo20 - SR_BREAK_MIN_ATR * a and rsi > RSI_ENTRY_MIN_SHORT:
+        if not_chasing("SHORT", p, lo20, a):
+            out.append(("SHORT", f"M15 S/R break < {lo20:.2f} (RSI {rsi:.0f})"))
+    return out
+
+
 # ==================== STATE / BUILD ====================
-def build(kind, tf, side, why, ref_atr=None, struct_bars=None, target_hint=None):
+def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
+          target_hint=None, bypass_rsi_cap=False):
     cfg = CFG[kind]; p = tf["price"]
     a = ref_atr if ref_atr else tf["atr"]
     if not (ATR_MIN <= a <= ATR_MAX):
         print(f"[build] ATR {a:.2f} outside range"); return None
+
+    if not bypass_rsi_cap:
+        rsi = tf.get("rsi", 50)
+        if side == "LONG" and rsi >= RSI_ENTRY_MAX_LONG:
+            print(f"[build] RSI {rsi:.0f} >= {RSI_ENTRY_MAX_LONG} — LONG blocked")
+            return None
+        if side == "SHORT" and rsi <= RSI_ENTRY_MIN_SHORT:
+            print(f"[build] RSI {rsi:.0f} <= {RSI_ENTRY_MIN_SHORT} — SHORT blocked")
+            return None
+
     sl = structure_sl(struct_bars or tf.get("_bars"), side, p, a)
     if sl is None:
         print(f"[build] structure SL invalid"); return None
@@ -642,7 +719,7 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None, target_hint=None)
     }
 
 
-# ==================== LEGACY FINDERS (gated) ====================
+# ==================== LEGACY FINDERS ====================
 def find_scalp(m, hh, h4s, dd, long_ok, short_ok):
     if not m or len(m["_bars"]) < 25: return []
     if dd is None: return []
@@ -655,22 +732,22 @@ def find_scalp(m, hh, h4s, dd, long_ok, short_ok):
     near = abs(p - m["e20"]) <= 1.0 * a
     out = []
     if long_ok:
-        if lb and body > 0.5 * a and rsi < 70:
+        if lb and body > 0.5 * a and rsi < 78:
             out.append(("LONG", f"M15 momentum (RSI {rsi:.0f})"))
-        if near and lb and rsi < 72:
+        if near and lb and rsi < 78:
             out.append(("LONG", "M15 pullback EMA20"))
-        if p >= m["hi_prev"]:
+        if p >= m["hi_prev"] and rsi < RSI_ENTRY_MAX_LONG:
             out.append(("LONG", f"M15 breakout > {m['hi_prev']:.2f}"))
-        if lb and pb and body > 0.3 * a:
+        if lb and pb and body > 0.3 * a and rsi < RSI_ENTRY_MAX_LONG:
             out.append(("LONG", "M15 2-bar bull"))
     if short_ok:
-        if lbe and body > 0.5 * a and rsi > 30:
+        if lbe and body > 0.5 * a and rsi > 22:
             out.append(("SHORT", f"M15 momentum (RSI {rsi:.0f})"))
-        if near and lbe and rsi > 28:
+        if near and lbe and rsi > 20:
             out.append(("SHORT", "M15 reject EMA20"))
-        if p <= m["lo_prev"]:
+        if p <= m["lo_prev"] and rsi > RSI_ENTRY_MIN_SHORT:
             out.append(("SHORT", f"M15 breakdown < {m['lo_prev']:.2f}"))
-        if lbe and not pb and body > 0.3 * a:
+        if lbe and not pb and body > 0.3 * a and rsi > RSI_ENTRY_MIN_SHORT:
             out.append(("SHORT", "M15 2-bar bear"))
     return out
 
@@ -686,29 +763,34 @@ def find_intraday(hh, h4s, dd, long_ok, short_ok):
     short_ok = short_ok and dd["bias"] <= D1_VETO_THRESHOLD
     out = []
     if long_ok:
-        if lb and body > 0.5 * a and rsi < 70:
+        if lb and body > 0.5 * a and rsi < 78:
             out.append(("LONG", f"H1 momentum (RSI {rsi:.0f})"))
-        if near and lb and rsi < 72:
+        if near and lb and rsi < 78:
             out.append(("LONG", "H1 pullback EMA20"))
-        if p >= hh["hi_prev"]:
+        if p >= hh["hi_prev"] and rsi < RSI_ENTRY_MAX_LONG:
             out.append(("LONG", f"H1 breakout > {hh['hi_prev']:.2f}"))
     if short_ok:
-        if lbe and body > 0.5 * a and rsi > 30:
+        if lbe and body > 0.5 * a and rsi > 22:
             out.append(("SHORT", f"H1 momentum (RSI {rsi:.0f})"))
-        if near and lbe and rsi > 28:
+        if near and lbe and rsi > 20:
             out.append(("SHORT", "H1 reject EMA20"))
-        if p <= hh["lo_prev"]:
+        if p <= hh["lo_prev"] and rsi > RSI_ENTRY_MIN_SHORT:
             out.append(("SHORT", f"H1 breakdown < {hh['lo_prev']:.2f}"))
     return out
 
 
 def find_reversal(m, hh, h4s, dd):
+    """v12.2: fires on EXTREME RSI alone — counter-bias fade allowed."""
     if not m or len(m["_bars"]) < 6: return []
     out = []
-    if hh["rsi"] >= 82 and h4s["bias"] <= -0.5 and dd["bias"] <= -0.5:
-        out.append(("SHORT", f"H1 RSI {hh['rsi']:.0f} exhausted · H4+D1 bearish"))
-    if hh["rsi"] <= 18 and h4s["bias"] >= 0.5 and dd["bias"] >= 0.5:
-        out.append(("LONG", f"H1 RSI {hh['rsi']:.0f} exhausted · H4+D1 bullish"))
+    if hh["rsi"] >= RSI_EXTREME_HIGH:
+        out.append(("SHORT",
+            f"H1 RSI {hh['rsi']:.0f} EXTREME overbought · counter-bias fade "
+            f"(H4 {h4s['bias']:+.2f})"))
+    if hh["rsi"] <= RSI_EXTREME_LOW:
+        out.append(("LONG",
+            f"H1 RSI {hh['rsi']:.0f} EXTREME oversold · counter-bias fade "
+            f"(H4 {h4s['bias']:+.2f})"))
     return out
 
 
@@ -849,6 +931,12 @@ def check_h1_staleness(h1, now_utc):
 # ==================== GRADE ====================
 def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
     score = 100; notes = []
+
+    # v12.2: counter-bias fade cap at B
+    if "counter-bias" in sig.get("why", "").lower():
+        score = min(score, 79)
+        notes.append("⚖️ Counter-bias fade — reduce size")
+
     if h1_close is not None and ref_atr and ref_atr > 0:
         moved = h1_close - sig["entry"] if sig["side"] == "SHORT" else sig["entry"] - h1_close
         moved_atr = moved / ref_atr
@@ -860,8 +948,10 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
             score -= 15; notes.append(f"⚠️ Into move {moved_atr:+.1f}×ATR")
         elif moved_atr < -0.3:
             notes.append(f"✅ Pullback ({moved_atr:+.1f}×ATR)")
+
     if not ctx["news_ok"]:
         score -= 50; notes.append("🚫 News blackout")
+
     dxy = ctx.get("dxy_change_4h")
     if dxy is not None:
         if sig["side"] == "LONG" and dxy > DXY_CONFLICT_PCT:
@@ -870,19 +960,21 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
             score -= 25; notes.append(f"⚠️ DXY {dxy:.2f}%")
         elif abs(dxy) >= DXY_CONFLICT_PCT:
             notes.append(f"✅ DXY {dxy:+.2f}%")
+
     vr = ctx.get("volume_ratio")
     if vr is not None:
         w = sig.get("why", "").lower()
-        if "breakout" in w or "compression" in w or "base" in w or "trendline" in w:
+        if "break" in w or "compression" in w or "base" in w or "trendline" in w:
             if vr < VOLUME_WEAK_RATIO:
                 score -= 15; notes.append(f"⚠️ Weak vol {vr}x")
             else:
                 notes.append(f"✅ Vol {vr}x")
-        elif "momentum" in w:
+        elif "momentum" in w or "cont" in w:
             if vr < VOLUME_VERY_WEAK:
                 score -= VOLUME_VERY_WEAK_PENALTY; notes.append(f"🚫 Very weak vol {vr}x")
             elif vr < VOLUME_WEAK_RATIO:
                 score -= 30; notes.append(f"⚠️ Weak vol {vr}x")
+
     grade = "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
     return grade, score, notes
 
@@ -970,17 +1062,18 @@ def circuit_breaker(st, now):
     return None
 
 
-# ==================== v12.0: OPEN TRADE MANAGER ====================
+# ==================== OPEN TRADE MANAGER ====================
 def apply_tp_policy(sig, ctx):
     vol = ctx.get("volume_ratio")
     kind = sig["kind"]
     w = (sig.get("why") or "").lower()
-    mr = any(k in w for k in ("oversold", "overbought", "exhausted", "reversal"))
+    mr = any(k in w for k in ("oversold", "overbought", "exhausted", "reversal",
+                              "counter-bias", "extreme"))
     weak_vol = (vol is None) or (vol < VOLUME_WEAK_RATIO)
     strong_vol = (vol is not None) and (vol >= STRONG_VOL_RATIO)
     if kind == "reversal" or mr or weak_vol:
         sig["tp1_full_close"] = True
-        tag = "reversal" if kind == "reversal" else ("MR" if mr else f"weak vol {vol}x")
+        tag = "reversal" if (kind == "reversal" or mr) else f"weak vol {vol}x"
         sig["tp_policy"] = f"{tag} → full close TP1 · BE@+{BE_TRIGGER_PIPS:.0f}p"
     elif kind == "scalp":
         risk = sig["risk"]
@@ -1238,8 +1331,15 @@ def filter_cooldown(cands, st):
         if sig["side"] in open_sides: continue
         if open_sides and sig["side"] not in open_sides: continue
         seen.add(k); out.append((name, emoji, sig))
-    out = [c for c in out if c[2]["risk"] / PIP <= MAX_SL_PIPS]
+
+    # v12.2: dynamic SL cap — min(150p baseline, 1.5×ATR) up to 300p hard limit
+    def _max_sl(s):
+        a = s.get("atr_used", 10.0)
+        return max(MAX_SL_PIPS, min(MAX_SL_PIPS_HARD,
+                                    MAX_SL_ATR_MULT * a / PIP))
+    out = [c for c in out if c[2]["risk"] / PIP <= _max_sl(c[2])]
     if not out: return []
+
     sides = set(c[2]["side"] for c in out)
     def sc(c):
         s = 200 - c[2]["risk"] / PIP
@@ -1248,6 +1348,9 @@ def filter_cooldown(cands, st):
         if "base" in w: s += 15
         if "trendline" in w: s += 10
         if "confluence" in w: s += 20
+        if "trend cont" in w or "3-bar cont" in w: s += 12
+        if "s/r" in w or "break" in w: s += 10
+        if "extreme" in w or "counter-bias" in w: s += 20
         return s
     if len(sides) > 1:
         return [max(out, key=sc)]
@@ -1330,11 +1433,11 @@ def send_tg(text):
 def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
                     dxy, vol, now, now_pkt, regime_val, long_ok, short_ok):
     has_open = len(st["open_signals"]) > 0
+    mode = "TREND" if regime_val >= ADX_CHOP else "CHOP → alts"
     lines = [f"{'🔓' if has_open else '⏸'} GOLD — {'Active' if has_open else 'No position'}",
              f"⏰ {now_pkt}", f"💰 Spot: {spot:.2f}", "",
              "📊 Market:",
-             f" H1 RSI {hh['rsi']:.0f} · ATR ${hh['atr']:.2f} · ADX {regime_val:.0f} "
-             f"({'TREND' if regime_val >= ADX_CHOP else 'CHOP'})"]
+             f" H1 RSI {hh['rsi']:.0f} · ATR ${hh['atr']:.2f} · ADX {regime_val:.0f} ({mode})"]
     bp = []
     if m: bp.append(f"M15 {m['bias']:+.2f}")
     bp.append(f"H1 {hh['bias']:+.2f}")
@@ -1427,7 +1530,8 @@ def main():
 
     regime_val = compute_adx(h1, 14)
     regime_ok = regime_val >= ADX_CHOP
-    print(f"[regime] H1 ADX {regime_val:.0f} → {'TREND' if regime_ok else 'CHOP (no new trades)'}")
+    print(f"[regime] H1 ADX {regime_val:.0f} → "
+          f"{'TREND' if regime_ok else 'CHOP → alts active'}")
 
     long_ok, short_ok = get_direction(h4s)
     print(f"[dir] H4 EMA50 gate · LONG={long_ok} SHORT={short_ok}")
@@ -1449,16 +1553,15 @@ def main():
               f"{r['exit_price']:.2f} ({r['pips']:+.0f}p)")
 
     gate = circuit_breaker(st, now) or recent_loss_cooldown(st, now)
-    volume_blocked = False  # v12.1: volume is grade penalty only (Asian session is quiet by nature)
+    volume_blocked = False  # v12.2: volume is grade penalty only
 
     cands = []
-    if not regime_ok:
-        print(f"[scan] skipped — CHOP regime (ADX {regime_val:.0f})")
-    elif gate:
+    if gate:
         print(f"[scan] blocked — {gate}")
     elif volume_blocked:
         print(f"[scan] blocked — dead volume {volume_ratio:.2f}x")
     else:
+        # v12.2: ADX no longer gates scan — alternatives always available
         if m5:
             for side, why, tgt in find_compression_breakout(m5, h4s, long_ok, short_ok):
                 b = build("scalp", m, side, why,
@@ -1476,7 +1579,13 @@ def main():
                 b = build("intraday", m, side, why,
                           struct_bars=m15_bars, target_hint=tgt)
                 if b: cands.append(("📏 TRENDLINE", "📏", b))
-
+            # v12.2 NEW alternatives
+            for side, why in find_trend_continuation(m, dd, long_ok, short_ok):
+                b = build("scalp", m, side, why, struct_bars=m15_bars)
+                if b: cands.append(("📈 TREND CONT", "📈", b))
+            for side, why in find_sr_break(m, dd, long_ok, short_ok):
+                b = build("scalp", m, side, why, struct_bars=m15_bars)
+                if b: cands.append(("🧱 S/R BREAK", "🧱", b))
         if m:
             for side, why in find_scalp(m, hh, h4s, dd, long_ok, short_ok):
                 b = build("scalp", m, side, why, struct_bars=m15_bars)
@@ -1487,7 +1596,8 @@ def main():
         if m:
             for side, why in find_reversal(m, hh, h4s, dd):
                 b = build("reversal", m, side, why,
-                          ref_atr=hh["atr"], struct_bars=m15_bars)
+                          ref_atr=hh["atr"], struct_bars=m15_bars,
+                          bypass_rsi_cap=True)
                 if b: cands.append(("🔄 REVERSAL", "🔄", b))
         print(f"[scan] candidates={len(cands)}")
 
