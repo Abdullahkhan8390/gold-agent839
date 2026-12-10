@@ -357,3 +357,17 @@ ADX 19
 📊 STATS (75)
  W:25 L:29 BE:20 Exp:1 · Win 46% · +1234p
  PF:1.50 · RF:2.10 · MaxDD:587p
+
+
+=== 2026-12-10T12:15:35.587554+00:00 ===
+🥇 GOLD — 2026-12-10 17:15 PKT
+Spot: 3775.86
+ADX 19
+
+🎯 INTRADAY [A]
+🟢 BUY @ 3775.86 [🏆 A · 100]
+ SL: 3763.86 (120p / $12.00) · clamped 311p→120p
+ TP1: 3787.86 (1.0R · 100%)
+ Why: H1 pullback EMA20
+ Manage: BE@+50p → 5-bar trail
+ ATR: 22.67 · Hold: 4-24h · H1
