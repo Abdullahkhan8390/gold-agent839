@@ -266,3 +266,11 @@ ADX 19
 
 📈 RESULT(S)
  🟡 BREAKEVEN · BUY 3767.19 → 3767.19 (+0p) · 1.0h
+
+
+=== 2026-12-10T10:45:37.242234+00:00 ===
+📋 Near-Miss (2 blocked)
+ 🚫 H4 gate (1)
+   · SHORT 🎯 INTRADAY: H1 reject EMA20
+ 🚫 open_cap (1)
+   · — FILTER: already 1 open (max 1)
