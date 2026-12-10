@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-""" agent.py v12.4 — Systematic Framework + Near-Miss Visibility
+""" agent.py v12.5 — Systematic Framework + Near-Miss Visibility
 
-v12.4 CHANGES (from v12.3):
-  - NEW: 📋 NEAR-MISS SUMMARY printed at end of every run
-  - NEW: _miss() tracker — every rejection logged with reason + finder
-  - NEW: probe() — finds what WOULD have fired if H4 gate were open
-  - NEW: finder= param on build() — rejection attributed to source finder
-  - NEW: filter_cooldown() logs drops (cap, duplicate, side-lock, SL cap)
-  - NEW: grade C/D candidates logged before being discarded
-  - Logic UNCHANGED from v12.3 — pure observability layer
-
-This lets you SEE: what bot scanned, what it found, why it rejected,
-and which specific gate blocked each setup. No more guessing.
+v12.5 CHANGES (bugs from v12.4):
+  - FIX: probe() now appends 3-tuple (name, emoji, sig) — was 2-tuple
+  - FIX: reversal finder now appends 3-tuple — was 2-tuple
+  - FIX: main() removed bogus "found_raw" 3→2 unpack line
+  - FIX: compression probe guards "m is not None" + uses m["atr"](was m15["atr"] = TypeError on raw list)
+  - NEAR-MISS order includes picked_higher + scan_blocked
+  - Logic UNCHANGED — pure observability layer
 
 DATA SOURCE:
   1. Deriv WebSocket  (primary)
@@ -63,10 +59,8 @@ ABORT_DEDUP_MIN = 60
 KIND_HOLD_HOURS = {"scalp": 4, "intraday": 24, "reversal": 8}
 STRONG_VOL_RATIO = 1.3
 
-# ---- v12.0 constants ----
 ADX_CHOP = 17.0
 
-# ---- v12.2 ALTERNATIVES ----
 RSI_ENTRY_MAX_LONG  = 82.0
 RSI_ENTRY_MIN_SHORT = 18.0
 RSI_EXTREME_HIGH    = 82.0
@@ -96,9 +90,8 @@ BASE_BREAK_MIN = 0.10
 TRENDLINE_LOOKBACK = 30
 TRENDLINE_TOL_ATR = 0.30
 TRENDLINE_MIN_TOUCHES = 3
-STRATEGY_V = "12.4"
+STRATEGY_V = "12.5"
 
-# ---- Deriv constants ----
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
 _DERIV_SYMBOL = "frxXAUUSD"
@@ -107,7 +100,6 @@ _DERIV_FAILED = False
 _DERIV_ATTEMPT = 0
 _DERIV_MAX_ATTEMPT = 2
 
-# ---- v12.4 NEAR-MISS TRACKER ----
 _NEAR_MISSES = []
 
 CFG = {
@@ -120,9 +112,8 @@ CFG = {
 }
 
 
-# ==================== v12.4 NEAR-MISS ====================
+# ==================== NEAR-MISS ====================
 def _miss(side, finder, stage, reason):
-    """Record a near-miss (setup that was seen but blocked)."""
     _NEAR_MISSES.append({
         "side": side, "finder": finder,
         "stage": stage, "reason": str(reason)[:200],
@@ -138,8 +129,8 @@ def print_near_miss_summary():
     for nm in _NEAR_MISSES:
         by_stage[nm["stage"]].append(nm)
     order = ["H4 gate", "rsi_cap", "atr", "structure_sl", "min_risk",
-             "grade_C", "grade_D", "sl_cap", "open_cap", "duplicate",
-             "same_side_open", "side_locked"]
+             "scan_blocked", "grade_C", "grade_D", "sl_cap", "open_cap",
+             "duplicate", "same_side_open", "side_locked", "picked_higher"]
     seen = set(order)
     for stage in order:
         if stage not in by_stage: continue
@@ -209,7 +200,7 @@ def is_market_open(dt=None):
     return True
 
 
-# ==================== DERIV WEBSOCKET ====================
+# ==================== DERIV ====================
 def fetch_deriv(interval_name, count=500):
     global _DERIV_FAILED, _DERIV_ATTEMPT
     if not HAS_WS: return []
@@ -406,7 +397,7 @@ def fetch_gc_volume_ratio():
         return None
 
 
-# ==================== CORE INDICATORS ====================
+# ==================== INDICATORS ====================
 def ema(vals, n):
     n = max(2, min(n, len(vals)))
     k = 2.0 / (n + 1); e = vals[0]; out = [e]
@@ -432,8 +423,7 @@ def atr_last(hs, ls, cs, n=14):
     return sum(trs) / len(trs)
 
 def compute_adx(bars, period=14):
-    if len(bars) < period * 2:
-        return 0.0
+    if len(bars) < period * 2: return 0.0
     trs, pdm, mdm = [], [], []
     for i in range(1, len(bars)):
         h, l = bars[i]["h"], bars[i]["l"]
@@ -467,13 +457,10 @@ def compute_adx(bars, period=14):
 def structure_sl(bars, side, entry, atr_val,
                  lookback=STRUCT_LOOKBACK, buffer=STRUCT_BUFFER_ATR,
                  min_atr=STRUCT_MIN_ATR, max_atr=STRUCT_MAX_ATR):
-    if atr_val <= 0:
-        return None
+    if atr_val <= 0: return None
     cap = min(MAX_SL_ATR_MULT * atr_val, MAX_SL_PIPS_HARD * PIP)
-
     if not bars or len(bars) < lookback:
         return entry - cap if side == "LONG" else entry + cap
-
     recent = bars[-lookback:]
     if side == "LONG":
         swing = min(b["l"] for b in recent)
@@ -505,8 +492,7 @@ def get_direction(h4s):
 
 
 def not_chasing(side, entry, level, atr_val):
-    if atr_val <= 0 or level is None:
-        return False
+    if atr_val <= 0 or level is None: return False
     if side == "LONG":
         dist = entry - level
     else:
@@ -516,16 +502,14 @@ def not_chasing(side, entry, level, atr_val):
 
 # ==================== COMPRESSION ====================
 def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_ATR):
-    if not bars or len(bars) < lookback + 10:
-        return None
+    if not bars or len(bars) < lookback + 10: return None
     recent = bars[-lookback:]
     high = max(b["h"] for b in recent)
     low = min(b["l"] for b in recent)
     atr_val = atr_last([b["h"] for b in bars], [b["l"] for b in bars], [b["c"] for b in bars], 14)
     if atr_val <= 0: return None
     range_atr = (high - low) / atr_val
-    if range_atr > max_atr:
-        return None
+    if range_atr > max_atr: return None
     pre_end = len(bars) - lookback
     deeper = bars[max(0, pre_end - lookback):pre_end]
     if deeper:
@@ -541,11 +525,9 @@ def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_
 
 
 def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
-    if not m5_bars or len(m5_bars) < 30:
-        return []
+    if not m5_bars or len(m5_bars) < 30: return []
     comp = detect_compression(m5_bars)
-    if not comp:
-        return []
+    if not comp: return []
     atr_val = comp["atr"]; price = comp["latest_close"]
     upper, lower = comp["upper"], comp["lower"]
     start_high, start_low = comp["start_high"], comp["start_low"]
@@ -564,8 +546,7 @@ def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
 # ==================== M30 BASE ====================
 def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
                 max_body_atr=BASE_MAX_BODY_ATR):
-    if not bars or len(bars) < lookback + 10:
-        return None
+    if not bars or len(bars) < lookback + 10: return None
     recent = bars[-lookback:]
     high = max(b["h"] for b in recent)
     low = min(b["l"] for b in recent)
@@ -584,11 +565,9 @@ def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
 
 
 def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
-    if not m30_bars or len(m30_bars) < 25:
-        return []
+    if not m30_bars or len(m30_bars) < 25: return []
     base = detect_base(m30_bars)
-    if not base:
-        return []
+    if not base: return []
     atr_val = base["atr"]; price = base["latest_close"]
     upper, lower, height = base["upper"], base["lower"], base["height"]
     out = []
@@ -606,8 +585,7 @@ def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
 # ==================== TREND LINE ====================
 def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
                      tol_atr=TRENDLINE_TOL_ATR, min_touches=TRENDLINE_MIN_TOUCHES):
-    if not bars or len(bars) < lookback:
-        return None
+    if not bars or len(bars) < lookback: return None
     recent = bars[-lookback:]
     atr_val = atr_last([b["h"] for b in recent], [b["l"] for b in recent], [b["c"] for b in recent], 14)
     if atr_val <= 0: return None
@@ -660,11 +638,9 @@ def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
 
 
 def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
-    if not m15_bars or len(m15_bars) < 30:
-        return []
+    if not m15_bars or len(m15_bars) < 30: return []
     tl = detect_trendline(m15_bars)
-    if not tl or not tl["broke"]:
-        return []
+    if not tl or not tl["broke"]: return []
     atr_val = atr_last([b["h"] for b in m15_bars], [b["l"] for b in m15_bars],
                        [b["c"] for b in m15_bars], 14)
     if atr_val <= 0: return []
@@ -685,7 +661,7 @@ def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
     return out
 
 
-# ==================== TREND CONTINUATION ====================
+# ==================== TREND CONT ====================
 def find_trend_continuation(m15, dd, long_ok, short_ok):
     if not m15 or len(m15["_bars"]) < 15: return []
     bars = m15["_bars"]; p = m15["price"]; a = m15["atr"]; rsi = m15["rsi"]
@@ -776,7 +752,7 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
         lo20 = min(b["l"] for b in m15_bars[-21:-1])
         gap_up = spot - hi20
         gap_dn = lo20 - spot
-        need_a = SR_BREAK_MIN_ATR * m["atr"]
+        need_a = SR_BREAK_MIN_ATR * m["atr"] if m else 0
         print(f"[diag-sr]     hi20={hi20:.2f} lo20={lo20:.2f} "
               f"price={spot:.2f} | breakout need >{need_a:.2f}×ATR "
               f"(gap_up=${gap_up:+.2f} gap_dn=${gap_dn:+.2f})")
@@ -790,7 +766,7 @@ def diag_finders(m5, m30, m, hh, spot, long_ok, short_ok, dd):
     print("──────────────────────")
 
 
-# ==================== STATE / BUILD (with near-miss logging) ====================
+# ==================== BUILD / PROBE ====================
 def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
           target_hint=None, bypass_rsi_cap=False, finder=None):
     finder = finder or kind
@@ -799,7 +775,6 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
     if not (ATR_MIN <= a <= ATR_MAX):
         _miss(side, finder, "atr", f"ATR ${a:.2f} outside [{ATR_MIN},{ATR_MAX}]")
         return None
-
     if not bypass_rsi_cap:
         rsi = tf.get("rsi", 50)
         if side == "LONG" and rsi >= RSI_ENTRY_MAX_LONG:
@@ -808,10 +783,9 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
         if side == "SHORT" and rsi <= RSI_ENTRY_MIN_SHORT:
             _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≤ {RSI_ENTRY_MIN_SHORT}")
             return None
-
     sl = structure_sl(struct_bars or tf.get("_bars"), side, p, a)
     if sl is None:
-        _miss(side, finder, "structure_sl", f"SL invalid")
+        _miss(side, finder, "structure_sl", "SL invalid")
         return None
     risk = abs(p - sl)
     if risk < PIP * 20:
@@ -848,7 +822,7 @@ def probe(name, finder, args, kwargs, long_ok, short_ok, build_fn, cands):
         side = h[0]; why = h[1]
         tgt = h[2] if len(h) > 2 else None
         b = build_fn(side, why, tgt)
-        if b: cands.append((name, b))
+        if b: cands.append((name, "·", b))
     if not long_ok or not short_ok:
         hypo = finder(*args, long_ok=True, short_ok=True, **kwargs)
         for h in hypo:
@@ -1068,11 +1042,9 @@ def check_h1_staleness(h1, now_utc):
 # ==================== GRADE ====================
 def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
     score = 100; notes = []
-
     if "counter-bias" in sig.get("why", "").lower():
         score = min(score, 79)
         notes.append("⚖️ Counter-bias fade — reduce size")
-
     if h1_close is not None and ref_atr and ref_atr > 0:
         moved = h1_close - sig["entry"] if sig["side"] == "SHORT" else sig["entry"] - h1_close
         moved_atr = moved / ref_atr
@@ -1084,10 +1056,8 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
             score -= 15; notes.append(f"⚠️ Into move {moved_atr:+.1f}×ATR")
         elif moved_atr < -0.3:
             notes.append(f"✅ Pullback ({moved_atr:+.1f}×ATR)")
-
     if not ctx["news_ok"]:
         score -= 50; notes.append("🚫 News blackout")
-
     dxy = ctx.get("dxy_change_4h")
     if dxy is not None:
         if sig["side"] == "LONG" and dxy > DXY_CONFLICT_PCT:
@@ -1096,7 +1066,6 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
             score -= 25; notes.append(f"⚠️ DXY {dxy:.2f}%")
         elif abs(dxy) >= DXY_CONFLICT_PCT:
             notes.append(f"✅ DXY {dxy:+.2f}%")
-
     vr = ctx.get("volume_ratio")
     if vr is not None:
         w = sig.get("why", "").lower()
@@ -1110,7 +1079,6 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
                 score -= VOLUME_VERY_WEAK_PENALTY; notes.append(f"🚫 Very weak vol {vr}x")
             elif vr < VOLUME_WEAK_RATIO:
                 score -= 30; notes.append(f"⚠️ Weak vol {vr}x")
-
     grade = "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
     return grade, score, notes
 
@@ -1736,11 +1704,11 @@ def main():
         print(f"[scan] blocked — {gate}")
         _miss("—", "ALL", "scan_blocked", gate)
     else:
-        if m5:
+        if m5 and m:
             probe("💥 COMPRESSION", find_compression_breakout,
                   (m5, h4s), {}, long_ok, short_ok,
                   lambda s, w, t: build("scalp", m, s, w,
-                                       ref_atr=m15["atr"] if m else ref_atr,
+                                       ref_atr=m["atr"],
                                        struct_bars=m15_bars, target_hint=t,
                                        finder="💥 COMPRESSION"),
                   cands)
@@ -1789,11 +1757,10 @@ def main():
                 b = build("reversal", m, side, why, ref_atr=hh["atr"],
                           struct_bars=m15_bars, bypass_rsi_cap=True,
                           finder="🔄 REVERSAL")
-                if b: cands.append(("🔄 REVERSAL", b))
+                if b: cands.append(("🔄 REVERSAL", "·", b))
         print(f"[scan] candidates={len(cands)}")
 
-    found_raw = filter_cooldown(cands, st) if cands else []
-    found = [(n, "·", sig) for n, sig in found_raw] if found_raw else []
+    found = filter_cooldown(cands, st) if cands else []
     print(f"[filter] after filter={len(found)}")
 
     graded = []
