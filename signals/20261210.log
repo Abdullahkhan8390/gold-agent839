@@ -587,3 +587,27 @@ ADX 17
 📊 STATS (80)
  W:26 L:32 BE:21 Exp:1 · Win 45% · +1114p
  PF:1.41 · RF:1.90 · MaxDD:587p
+
+
+=== 2026-12-10T17:30:45.828042+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-10 22:30 PKT
+💰 Spot: 3717.06
+
+📊 Market:
+ H1 RSI 33 (weak, bearish lean) · ATR $24.85 · ADX 17 (chop, no trend)
+ M5: ⬇️ DOWN BEARISH · broke L 3727.31 (0b) · 5b -$15.6
+ Bias: M15 BEARISH -1.00 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: -0.01% (USD flat)
+ Volume: 0.44x (VERY WEAK)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (80 trades)
+ W:26 L:32 BE:21 Exp:1 · Win 45% · +1114 pips net
+ PF:1.41 · RF:1.90 · MaxDD:587 pips
