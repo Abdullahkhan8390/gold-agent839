@@ -587,3 +587,30 @@ ADX 24 (weak trend)
 📋 Near-Miss (1 unique blocked)
  🚫 open_cap (1)
    · SHORT 🎯 INTRADAY: already 1 open (max 1) (×2)
+
+
+=== 2026-12-11T16:00:45.744330+00:00 ===
+📈 RESULT(S)
+ 🔴 LOSS · SELL 3690.45 → 3698.45 (-80 pips) · 1.0h
+
+⏸ GOLD — No position
+⏰ 2026-12-11 21:00 PKT
+💰 Spot: 3693.31
+
+📊 Market:
+ H1 RSI 60 (strong, bullish lean) · ATR $21.15 · ADX 23 (weak trend)
+ M5: ⬇️ DOWN BEARISH · 5b -$12.0
+ Bias: M15 bearish -0.33 · H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: +0.30% (USD firm → Gold mild bearish)
+ Volume: 2.27x (VERY STRONG)
+ Source: TwelveData ⚠️ DEGRADED
+
+🔓 OPEN: 0
+
+📊 STATS (90 trades)
+ W:32 L:36 BE:21 Exp:1 · Win 47% · +1373 pips net
+ PF:1.45 · RF:2.34 · MaxDD:587 pips
