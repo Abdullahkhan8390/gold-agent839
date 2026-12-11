@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: gold-agent-state
+  cancel-in-progress: false
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -15,7 +19,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -40,7 +44,21 @@ jobs:
           if [ -d signals ]; then git add signals/; fi
           if git diff --staged --quiet; then
             echo "No state changes"
-          else
-            git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
-            git push
+            exit 0
           fi
+          git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
+          for i in 1 2 3 4 5; do
+            if git push; then
+              echo "Pushed successfully (attempt $i)"
+              exit 0
+            fi
+            echo "Push rejected — attempt $i failed, pulling remote changes..."
+            git fetch origin main
+            if ! git pull --no-rebase -X ours origin main; then
+              echo "Pull failed — aborting"
+              exit 1
+            fi
+          done
+          echo "Push failed after 5 attempts"
+          exit 1
+          
