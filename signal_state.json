@@ -41,7 +41,7 @@
       "id": "L20261211043032",
       "created_at": "2026-12-11T04:30:32.045004+00:00",
       "max_hours": 8,
-      "checked_until_ts": 1796968800,
+      "checked_until_ts": 1796970600,
       "volume_at_entry": 0.1
     }
   ],
@@ -2996,11 +2996,11 @@
     "breakeven": 21,
     "total_pips": 1403.2
   },
-  "last_heartbeat": "2026-12-11T05:15:22.791439+00:00",
+  "last_heartbeat": "2026-12-11T06:30:35.058098+00:00",
   "last_c_warning": null,
   "last_abort": {
     "key": "state_fail",
     "ts": "2026-12-10T05:30:30.682619+00:00"
   },
-  "last_near_miss": "2026-12-11T05:45:35.110016+00:00"
+  "last_near_miss": "2026-12-11T06:30:35.058098+00:00"
 }
