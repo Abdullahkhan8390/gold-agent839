@@ -434,3 +434,18 @@ ADX 32 (trending)
 📊 STATS (86 trades)
  W:31 L:33 BE:21 Exp:1 · Win 48% · +1533 pips net
  PF:1.55 · RF:2.61 · MaxDD:587 pips
+
+
+=== 2026-12-11T12:30:40.613957+00:00 ===
+🥇 GOLD — 2026-12-11 17:30 PKT
+Spot: 3727.45
+ADX 28 (trending)
+
+⚡ SCALP [A]
+🔴 SELL @ 3727.45 [🏆 A · 100]
+ SL: 3735.45 (80p / $8.00) · clamped 160p→80p
+ TP1: 3719.45 (1.0R · 100%) — full close
+ Why: M15 2-bar bear
+ Manage: SL→BE after TP1 · 5-bar trail after TP1
+ ATR: 7.76 · Hold: 30m-4h · M15
+ Bias: M15 bullish +0.33 · H1 bearish -0.33 · H4 bearish -0.33 · D1 bearish -0.33 · M5 FLAT · ADX 28 (trending)
