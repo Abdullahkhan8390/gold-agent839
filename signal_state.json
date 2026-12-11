@@ -1,5 +1,54 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3720.51492,
+      "sl": 3728.51492,
+      "sl_initial": 3728.51492,
+      "tp1": 3712.51492,
+      "tp2": 3710.91,
+      "risk": 8.0,
+      "why": "M15 reject EMA20",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 7.5840921428570836,
+      "tp1_r": 1.0,
+      "tp2_r": 1.2,
+      "target_hint": null,
+      "strategy_v": "13.0.0",
+      "sl_clamped_from": 113.76138214285675,
+      "shadow_sl": 3729.6158305714284,
+      "shadow_sl_pips": 91.0,
+      "sl_struct_pips": 113.8,
+      "atr_pips": 75.8,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "tp1_full_close": false,
+      "tp_policy": "scalp strong-vol \u2192 50%+trail \u00b7 SL\u2192BE@TP1",
+      "be_trigger_pips": 50.0,
+      "be_trigger_enabled": false,
+      "trail_lookback": 5,
+      "bias_snapshot": {
+        "m15": 0.3333333333333333,
+        "h1": -0.3333333333333333,
+        "h4": -0.3333333333333333,
+        "d1": -1.0,
+        "adx": 25.3,
+        "m5": "FLAT"
+      },
+      "id": "S20261211140045",
+      "created_at": "2026-12-11T14:00:45.343116+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796997645,
+      "volume_at_entry": 1.59,
+      "feed_drift": {
+        "twelvedata": 0.0
+      }
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
