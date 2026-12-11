@@ -534,3 +534,27 @@ ADX 25 (trending)
 === 2026-12-11T14:30:42.265062+00:00 ===
 📈 RESULT(S)
  🔴 LOSS · SELL 3720.51 → 3728.51 (-80 pips) · 0.5h
+
+
+=== 2026-12-11T14:45:45.509669+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-11 19:45 PKT
+💰 Spot: 3712.78
+
+📊 Market:
+ H1 RSI 67 (strong, bullish lean) · ATR $20.56 · ADX 25 (trending)
+ M5: ➖ FLAT · 5b -$14.4
+ Bias: M15 bearish -0.33 · H1 bearish -0.33 · H4 bearish -0.33 · D1 BEARISH -1.00
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: +0.15% (USD firm → Gold mild bearish)
+ Volume: 1.21x (NORMAL)
+ Source: TwelveData ⚠️ DEGRADED
+
+🔓 OPEN: 0
+
+📊 STATS (89 trades)
+ W:32 L:35 BE:21 Exp:1 · Win 48% · +1453 pips net
+ PF:1.49 · RF:2.48 · MaxDD:587 pips
