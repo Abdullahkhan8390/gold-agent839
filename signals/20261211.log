@@ -112,3 +112,22 @@ ADX 28 (trending)
  ATR: 10.59 · Hold: 30m-4h · M15
  Bias: M15 BEARISH -1.00 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00 · M5 DOWN · ADX 28 (trending)
  ⚠️ Weak vol 0.7x
+
+
+=== 2026-12-11T02:15:36.852894+00:00 ===
+🥇 GOLD — 2026-12-11 07:15 PKT
+Spot: 3650.43
+ADX 28 (trending)
+
+🧱 S/R BREAK [A]
+🔴 SELL @ 3650.43 [🏆 A · 95]
+ SL: 3658.43 (80p / $8.00) · clamped 177p→80p
+ TP1: 3642.43 (1.0R · 100%) — full close
+ Why: M15 S/R break < 3654.66 (RSI 34)
+ Manage: SL→BE after TP1 · 5-bar trail after TP1
+ ATR: 11.80 · Hold: 30m-4h · M15
+ Bias: M15 BEARISH -1.00 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00 · M5 DOWN · ADX 28 (trending)
+ ⚠️ Vol N/A (data gap)
+
+📈 RESULT(S)
+ 🟢 WIN · SELL 3663.00 → 3655.00 (+80 pips) · 0.2h
