@@ -558,3 +558,19 @@ ADX 25 (trending)
 📊 STATS (89 trades)
  W:32 L:35 BE:21 Exp:1 · Win 48% · +1453 pips net
  PF:1.49 · RF:2.48 · MaxDD:587 pips
+
+
+=== 2026-12-11T15:00:50.258433+00:00 ===
+🥇 GOLD — 2026-12-11 20:00 PKT
+Spot: 3690.45
+ADX 24 (weak trend)
+
+📈 TREND CONT [A]
+🔴 SELL @ 3690.45 [🏆 A · 100]
+ SL: 3698.45 (80p / $8.00) · clamped 160p→80p
+ TP1: 3682.45 (1.0R · 50%) + SL→BE
+ TP2: 3680.85 (1.2R · trail)
+ Why: M15 3-bar cont (2/3b, -$7.0, RSI 30)
+ Manage: SL→BE after TP1 · 5-bar trail after TP1
+ ATR: 10.65 · Hold: 30m-4h · M15
+ Bias: M15 bearish -0.33 · H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00 · M5 DOWN · ADX 24 (weak trend)
