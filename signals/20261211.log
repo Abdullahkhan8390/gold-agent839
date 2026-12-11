@@ -299,3 +299,27 @@ ADX 32 (trending)
 === 2026-12-11T06:45:38.923431+00:00 ===
 📈 RESULT(S)
  🟢 WIN · BUY 3648.57 → 3661.57 (+130 pips) · 2.2h
+
+
+=== 2026-12-11T07:36:48.145417+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-11 12:36 PKT
+💰 Spot: 3681.89
+
+📊 Market:
+ H1 RSI 24 (oversold) · ATR $17.95 · ADX 35 (trending)
+ M5: ⬆️ UP BULLISH · broke H 3669.59 (4b) · 5b +$15.5
+ Bias: M15 bearish -0.33 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00
+ Dir gate: 🟢LONG
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: -0.19% (USD soft → Gold mild bullish)
+ Volume: 0.26x (DEAD → grade penalty)
+ Source: TwelveData
+
+🔓 OPEN: 0
+
+📊 STATS (86 trades)
+ W:31 L:33 BE:21 Exp:1 · Win 48% · +1533 pips net
+ PF:1.55 · RF:2.61 · MaxDD:587 pips
