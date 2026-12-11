@@ -457,3 +457,22 @@ ADX 28 (trending)
    · LONG 🎯 INTRADAY: H1 pullback EMA20
  🚫 open_cap (1)
    · SHORT ⚡ SCALP: already 1 open (max 1) (×3)
+
+
+=== 2026-12-11T13:00:48.368792+00:00 ===
+🥇 GOLD — 2026-12-11 18:00 PKT
+Spot: 3714.43
+ADX 27 (trending)
+
+📈 TREND CONT [B]
+🔴 SELL @ 3714.43 [⚠️ B · 70]
+ SL: 3722.43 (80p / $8.00) · clamped 107p→80p
+ TP1: 3706.43 (1.0R · 100%) — full close
+ Why: M15 3-bar cont (3/3b, -$14.3, RSI 41)
+ Manage: SL→BE after TP1 · 5-bar trail after TP1
+ ATR: 7.13 · Hold: 30m-4h · M15
+ Bias: M15 bearish -0.33 · H1 bearish -0.33 · H4 bearish -0.33 · D1 BEARISH -1.00 · M5 DOWN · ADX 27 (trending)
+ ⚠️ Weak vol 0.78x
+
+📈 RESULT(S)
+ 🟢 WIN · SELL 3727.45 → 3719.45 (+80 pips) · 0.5h
