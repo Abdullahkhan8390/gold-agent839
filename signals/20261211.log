@@ -137,3 +137,34 @@ ADX 28 (trending)
 📋 Near-Miss (1 unique blocked)
  🚫 open_cap (1)
    · — FILTER: already 1 open (max 1)
+
+
+=== 2026-12-11T02:45:38.274777+00:00 ===
+📋 Near-Miss (1 unique blocked)
+ 🚫 open_cap (1)
+   · — FILTER: already 1 open (max 1)
+
+🔓 GOLD — Active
+⏰ 2026-12-11 07:45 PKT
+💰 Spot: 3648.70
+
+📊 Market:
+ H1 RSI 17 (extreme oversold) · ATR $24.67 · ADX 28 (trending)
+ M5: ⬇️ DOWN BEARISH · broke L 3647.64 (1b) · 5b -$9.0
+ Bias: M15 BEARISH -1.00 · H1 BEARISH -1.00 · H4 bearish -0.33 · D1 BEARISH -1.00
+ Dir gate: 🔴SHORT
+
+🔍 Filters:
+ News: ✅ clear (0 upcoming)
+ DXY 4h: -0.08% (USD flat)
+ Volume: 0.36x (VERY WEAK)
+ Source: TwelveData
+
+🔓 OPEN (1)
+ · 🔴 SHORT @ 3650.43 [A] · 80p risk · SL→BE@TP1 (clamp 177p)
+   SL 3658.43 · TP1 3642.43 · TP2 3634.43
+   Now 3648.70 → +17 pips
+
+📊 STATS (84 trades)
+ W:30 L:32 BE:21 Exp:1 · Win 48% · +1483 pips net
+ PF:1.55 · RF:2.53 · MaxDD:587 pips
