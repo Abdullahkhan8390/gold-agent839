@@ -581,3 +581,9 @@ ADX 24 (weak trend)
  🚫 open_cap (2)
    · SHORT 📈 TREND CONT: already 1 open (max 1)
    · SHORT 🎯 INTRADAY: already 1 open (max 1) (×2)
+
+
+=== 2026-12-11T15:45:42.427573+00:00 ===
+📋 Near-Miss (1 unique blocked)
+ 🚫 open_cap (1)
+   · SHORT 🎯 INTRADAY: already 1 open (max 1) (×2)
