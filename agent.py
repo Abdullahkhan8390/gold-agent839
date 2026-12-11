@@ -1,29 +1,24 @@
 #!/usr/bin/env python3
-""" agent.py v13.0.0 — Journal + Data-Gap Fix + Shadow SL + Feed Drift
+""" agent.py v12.9.3 — BE-Fix + Weak-Vol Reject + Near-Miss Dedupe + English Labels
 
-v13.0.0 CHANGES (over v12.9.3):
-  - NEW: journal.py integration — every closed trade → journal/trades.csv
-  - NEW: blocked / near-miss outcome tracking → journal/blocked.csv
-  - NEW: weekly.py — Sunday performance report
-  - FIX: Vol N/A on breakout → grade cap 59 (C = reject). Dec-8 -80p root cause.
-  - FIX: Shadow SL (ATR-relative) logged on every trade for clamp A/B testing
-  - FIX: Data source degradation alerts in heartbeat
-  - NEW: Feed drift check at fire time (slippage proxy for paper mode)
-
-All v12.9.3 logic preserved. Only behaviour change: vol-N/A breakouts now reject.
+v12.9.3 CHANGES (over v12.9.2):
+  - FIX: Pre-TP1 BE disabled. BE sirf TP1 hit ke baad (0-pip BE exits ka root cause)
+         - ENABLE_PRE_TP1_BE = False (env: ENABLE_PRE_TP1_BE=1 to re-enable)
+  - FIX: Weak-volume breakout HARD reject
+         - filter_weak_breakout(): vol < VOLUME_VERY_WEAK → drop (breakout/compression/base/trendline)
+         - grade penalty: vol < VOLUME_WEAK_RATIO → -45 (grade C, won't fire)
+  - FIX: Near-miss dedupe + circuit-breaker spam stop
+         - _miss() same stage+finder+reason collapses with ×N
+         - near_miss_is_relevant(): pure scan_blocked → near-miss skipped
+  - NEW: English labels on every Telegram number
+         - Bias: "M15 bullish +0.33 · H4 BULLISH +0.67"
+         - RSI: "RSI 43 (weak, bearish lean)"
+         - ADX: "ADX 17 (chop, no trend)"
+         - DXY/Vol already labeled + signal now includes Bias context line
+  - RECORD: signal_state.json untouched; every sent msg → signals/YYYYMMDD.log
 """
 import os, json, datetime, requests
 from collections import defaultdict
-
-try:
-    from journal import log_trade as _j_log_trade
-    from journal import register_blocked as _j_register_blocked
-    from journal import resolve_pending as _j_resolve_pending
-    HAS_JOURNAL = True
-except ImportError:
-    HAS_JOURNAL = False
-    _j_log_trade = _j_register_blocked = _j_resolve_pending = None
-    print("[journal](journal.py) not found — journaling disabled")
 
 try:
     import websocket as ws_client
@@ -68,11 +63,6 @@ ABORT_DEDUP_MIN = 60
 KIND_HOLD_HOURS = {"scalp": 4, "intraday": 24, "reversal": 8}
 STRONG_VOL_RATIO = 1.3
 
-# ---- v13 additions ----
-VOL_NA_BREAKOUT_MAX_SCORE = int(os.environ.get("VOL_NA_BREAKOUT_MAX_SCORE", "59"))
-SHADOW_SL_ATR_MULT        = float(os.environ.get("SHADOW_SL_ATR_MULT", "1.2"))
-JOURNAL_ENABLED           = os.environ.get("JOURNAL_ENABLED", "1") == "1"
-
 ADX_CHOP = 17.0
 RSI_ENTRY_MAX_LONG  = 82.0
 RSI_ENTRY_MIN_SHORT = 18.0
@@ -115,7 +105,7 @@ M5_BREAK_AGE_MAX = 15
 M5_MOM_MULT = 1.0
 M5_PTS_THRESHOLD = 3
 
-STRATEGY_V = "13.0.0"
+STRATEGY_V = "12.9.3"
 
 _DERIV_GRAN = {"5m": 300, "15m": 900, "30m": 1800,
                "1h": 3600, "4h": 14400, "1d": 86400}
@@ -137,7 +127,7 @@ CFG = {
 }
 
 
-# ==================== LABEL HELPERS ====================
+# ==================== LABEL HELPERS (v12.9.3) ====================
 def bias_word(v):
     if v is None: return "n/a"
     try: v = float(v)
@@ -185,22 +175,21 @@ def vol_zone(v):
 
 
 # ==================== NEAR-MISS ====================
-def _miss(side, finder, stage, reason, price=None):
+def _miss(side, finder, stage, reason):
+    """v12.9.3: dedupe — same stage+finder+reason+side collapses with count."""
     key = (side, finder, stage, str(reason)[:80])
     for nm in _NEAR_MISSES:
         if (nm["side"], nm["finder"], nm["stage"], nm["reason"][:80]) == key:
             nm["count"] = nm.get("count", 1) + 1
-            if price is not None and nm.get("price") is None:
-                nm["price"] = price
             return
     _NEAR_MISSES.append({
         "side": side, "finder": finder,
         "stage": stage, "reason": str(reason)[:200], "count": 1,
-        "price": price,
     })
 
 
 def near_miss_is_relevant():
+    """v12.9.3: agar sirf scan_blocked hai to near-miss bhejne ki zaroorat nahi."""
     if not _NEAR_MISSES: return False
     stages = set(nm["stage"] for nm in _NEAR_MISSES)
     return not stages.issubset({"scan_blocked"})
@@ -276,7 +265,6 @@ def dxy_label(v):
     if v < -0.1: return f"{v:+.2f}% (USD soft → Gold mild bullish)"
     return f"{v:+.2f}% (USD flat)"
 
-
 def volume_label(v):
     if v is None: return "N/A"
     if v < VOLUME_DEAD: return f"{v:.2f}x (DEAD → grade penalty)"
@@ -285,7 +273,6 @@ def volume_label(v):
     if v < 1.3: return f"{v:.2f}x (NORMAL)"
     if v < 2.0: return f"{v:.2f}x (STRONG)"
     return f"{v:.2f}x (VERY STRONG)"
-
 
 def format_news(news_ok, news_event, news_events, now):
     if not news_ok:
@@ -357,7 +344,6 @@ def fetch_deriv(interval_name, count=500):
         _DERIV_FAILED = True
         return []
 
-
 def fetch_deriv_tick():
     global _DERIV_FAILED, _DERIV_ATTEMPT
     if not HAS_WS: return None
@@ -402,7 +388,6 @@ def fetch(interval, rng, symbol="GC=F", use_periods=False, server="query1"):
     except Exception:
         return {}
 
-
 def fetch_ohlc(interval, rng, symbol="GC=F", server="query1"):
     j = fetch(interval, rng, symbol, use_periods=True, server=server)
     res = (j.get("chart") or {}).get("result")
@@ -418,7 +403,6 @@ def fetch_ohlc(interval, rng, symbol="GC=F", server="query1"):
         out.append({"t": int(ts[i]), "o": float(o[i]), "h": float(h[i]),
                     "l": float(l[i]), "c": float(c[i])})
     return out
-
 
 def fetch_twelvedata(interval="1h", outputsize=500):
     key = os.environ.get("TWELVEDATA_KEY")
@@ -444,7 +428,6 @@ def fetch_twelvedata(interval="1h", outputsize=500):
         except Exception:
             continue
     return rows
-
 
 def closed_only(rows, tf_hours):
     if not rows: return rows
@@ -477,14 +460,12 @@ def fetch_news_events():
             continue
     return out
 
-
 def check_news_blackout(now, events, buffer_min=NEWS_BUFFER_MIN):
     for e in events:
         if abs((now - e["dt"]).total_seconds()) < buffer_min * 60:
             mins = int((e["dt"] - now).total_seconds() / 60)
             return False, {"title": e["title"], "in_min": mins}
     return True, None
-
 
 def fetch_dxy_4h_change():
     try:
@@ -496,7 +477,6 @@ def fetch_dxy_4h_change():
         return round((c[-1] - c[-5]) / c[-5] * 100, 2)
     except Exception:
         return None
-
 
 def fetch_gc_volume_ratio():
     try:
@@ -526,7 +506,6 @@ def ema(vals, n):
         e = v * k + e * (1 - k); out.append(e)
     return out
 
-
 def rsi_last(vals, n=14):
     if len(vals) < n + 1: return 50.0
     seg = vals[-(n + 1):]; g = 0.0; l = 0.0
@@ -537,14 +516,12 @@ def rsi_last(vals, n=14):
     if l == 0: return 100.0
     return 100 - 100 / (1 + g / l)
 
-
 def atr_last(hs, ls, cs, n=14):
     if len(cs) < n + 1: return 0.0
     trs = []
     for i in range(len(cs) - n, len(cs)):
         trs.append(max(hs[i] - ls[i], abs(hs[i] - cs[i - 1]), abs(ls[i] - cs[i - 1])))
     return sum(trs) / len(trs)
-
 
 def compute_adx(bars, period=14):
     if len(bars) < period * 2: return 0.0
@@ -699,12 +676,12 @@ def filter_fade_mode(cands, fade_side):
             out.append((name, emoji, sig))
         else:
             _miss(sig["side"], name, "fade_continuation",
-                  f"fade mode requires pullback/reject · got: {w[:40]}",
-                  price=sig.get("entry"))
+                  f"fade mode requires pullback/reject · got: {w[:40]}")
     return out
 
 
 def filter_weak_breakout(cands, vol_ratio):
+    """v12.9.3: breakout/compression/base/trendline + vol < VERY_WEAK → HARD reject."""
     if vol_ratio is None or vol_ratio >= VOLUME_VERY_WEAK:
         return cands
     out = []
@@ -714,8 +691,7 @@ def filter_weak_breakout(cands, vol_ratio):
                          ("break", "compression", "base", "trendline"))
         if is_breakout:
             _miss(sig["side"], name, "weak_vol",
-                  f"breakout with vol {vol_ratio}x (< {VOLUME_VERY_WEAK})",
-                  price=sig.get("entry"))
+                  f"breakout with vol {vol_ratio}x (< {VOLUME_VERY_WEAK})")
             continue
         out.append((name, emoji, sig))
     return out
@@ -798,7 +774,6 @@ def detect_compression(bars, lookback=COMPRESSION_BARS, max_atr=COMPRESSION_MAX_
         "atr": atr_val, "latest_close": bars[-1]["c"],
     }
 
-
 def find_compression_breakout(m5_bars, h4s, long_ok, short_ok):
     if not m5_bars or len(m5_bars) < 30: return []
     comp = detect_compression(m5_bars)
@@ -837,7 +812,6 @@ def detect_base(bars, lookback=BASE_BARS, max_atr=BASE_MAX_ATR,
         "range_atr": range_atr, "avg_body_atr": avg_body,
         "atr": atr_val, "latest_close": bars[-1]["c"],
     }
-
 
 def find_base_breakout(m30_bars, h4s, long_ok, short_ok):
     if not m30_bars or len(m30_bars) < 25: return []
@@ -910,7 +884,6 @@ def detect_trendline(bars, lookback=TRENDLINE_LOOKBACK,
                             best = cand
         if best: return best
     return None
-
 
 def find_trendline_break(m15_bars, h4s, long_ok, short_ok):
     if not m15_bars or len(m15_bars) < 30: return []
@@ -1041,22 +1014,19 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
     cfg = CFG[kind]; p = tf["price"]
     a = ref_atr if ref_atr else tf["atr"]
     if not (ATR_MIN <= a <= ATR_MAX):
-        _miss(side, finder, "atr", f"ATR ${a:.2f} outside [{ATR_MIN},{ATR_MAX}]",
-              price=tf.get("price"))
+        _miss(side, finder, "atr", f"ATR ${a:.2f} outside [{ATR_MIN},{ATR_MAX}]")
         return None
     if not bypass_rsi_cap:
         rsi = tf.get("rsi", 50)
         if side == "LONG" and rsi >= RSI_ENTRY_MAX_LONG:
-            _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≥ {RSI_ENTRY_MAX_LONG}",
-                  price=tf.get("price"))
+            _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≥ {RSI_ENTRY_MAX_LONG}")
             return None
         if side == "SHORT" and rsi <= RSI_ENTRY_MIN_SHORT:
-            _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≤ {RSI_ENTRY_MIN_SHORT}",
-                  price=tf.get("price"))
+            _miss(side, finder, "rsi_cap", f"RSI {rsi:.0f} ≤ {RSI_ENTRY_MIN_SHORT}")
             return None
     sl_raw = structure_sl(struct_bars or tf.get("_bars"), side, p, a)
     if sl_raw is None:
-        _miss(side, finder, "structure_sl", "SL invalid", price=tf.get("price"))
+        _miss(side, finder, "structure_sl", "SL invalid")
         return None
     risk_raw = abs(p - sl_raw)
     min_p = cfg["min_pips"] * PIP
@@ -1075,13 +1045,8 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
         sl = sl_raw
         risk = risk_raw
     if risk < PIP * 20:
-        _miss(side, finder, "min_risk", f"risk {risk/PIP:.0f}p < 20p",
-              price=tf.get("price"))
+        _miss(side, finder, "min_risk", f"risk {risk/PIP:.0f}p < 20p")
         return None
-    # v13 PATCH C: shadow SL (ATR-relative) — logging only
-    shadow_risk = max(risk, SHADOW_SL_ATR_MULT * a)
-    shadow_sl = p - shadow_risk if side == "LONG" else p + shadow_risk
-    shadow_sl_pips = round(shadow_risk / PIP, 1)
     if target_hint is not None:
         if side == "LONG":
             tp2 = target_hint
@@ -1103,10 +1068,6 @@ def build(kind, tf, side, why, ref_atr=None, struct_bars=None,
         "tp1_r": tp1_r, "tp2_r": tp2_r, "target_hint": target_hint,
         "strategy_v": STRATEGY_V,
         "sl_clamped_from": clamped_from,
-        "shadow_sl": shadow_sl,
-        "shadow_sl_pips": shadow_sl_pips,
-        "sl_struct_pips": round(risk_raw / PIP, 1),
-        "atr_pips": round(a / PIP, 1),
     }
 
 
@@ -1217,7 +1178,6 @@ def derive_core_tfs():
         return raw[-500:], bucketed(raw, 4), bucketed(raw, 24), "Yahoo 1h"
     return [], [], [], None
 
-
 def derive_m15():
     raw = fetch_deriv("15m", 500)
     if raw and len(raw) >= 60: return closed_only(raw, 0.25), "Deriv 15m"
@@ -1226,7 +1186,6 @@ def derive_m15():
     raw = fetch_ohlc("15m", "30d")
     if raw and len(raw) >= 60: return closed_only(raw, 0.25), "Yahoo 15m"
     return [], None
-
 
 def derive_m30():
     raw = fetch_deriv("30m", 500)
@@ -1237,7 +1196,6 @@ def derive_m30():
     if raw and len(raw) >= 40: return closed_only(raw, 0.5), "Yahoo 30m"
     return [], None
 
-
 def derive_m5():
     raw = fetch_deriv("5m", 500)
     if raw and len(raw) >= 80: return closed_only(raw, 5/60), "Deriv 5m"
@@ -1246,7 +1204,6 @@ def derive_m5():
     raw = fetch_ohlc("5m", "5d")
     if raw and len(raw) >= 80: return closed_only(raw, 5/60), "Yahoo 5m"
     return [], None
-
 
 def bucketed(rows, hours):
     sec = hours * 3600; b = {}
@@ -1259,7 +1216,6 @@ def bucketed(rows, hours):
             b[k]["l"] = min(b[k]["l"], r["l"])
             b[k]["c"] = r["c"]
     return [b[k] for k in sorted(b)]
-
 
 def state(rows, label):
     if not rows or len(rows) < 60: return None
@@ -1278,7 +1234,6 @@ def state(rows, label):
             "hi_prev": max(highs[-21:-1]) if len(highs) > 21 else max(highs),
             "lo_prev": min(lows[-21:-1]) if len(lows) > 21 else min(lows),
             "_bars": rows}
-
 
 def get_live_quote():
     p = fetch_deriv_tick()
@@ -1306,32 +1261,6 @@ def get_live_quote():
     return None, None
 
 
-# ==================== FEED DRIFT (v13) ====================
-def _check_feed_drift(primary_price):
-    """Compare primary spot vs alternate feeds (paper-mode slippage proxy)."""
-    if not primary_price: return {}
-    drift = {}
-    if os.environ.get("TWELVEDATA_KEY"):
-        try:
-            r = requests.get("https://api.twelvedata.com/price",
-                params={"symbol": "XAU/USD",
-                        "apikey": os.environ["TWELVEDATA_KEY"]}, timeout=10)
-            p = float(r.json().get("price", 0))
-            if p > 0: drift["twelvedata"] = round((p - primary_price) / PIP, 1)
-        except Exception:
-            pass
-    try:
-        r = requests.get(
-            "https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=1m&range=1d",
-            headers=UA, timeout=10)
-        res = ((r.json().get("chart") or {}).get("result") or [{}])[0]
-        p = (res.get("meta") or {}).get("regularMarketPrice")
-        if p: drift["yahoo"] = round((float(p) - primary_price) / PIP, 1)
-    except Exception:
-        pass
-    return drift
-
-
 # ==================== GAP / STALENESS ====================
 def _h1_atr_bars(bars, period=14):
     if not bars or len(bars) < period + 1: return 10.0
@@ -1341,13 +1270,11 @@ def _h1_atr_bars(bars, period=14):
         trs.append(max(h - l, abs(h - pc), abs(l - pc)))
     return sum(trs[-period:]) / period
 
-
 def check_gap(live_p, h1_close, ref_atr):
     gap = abs(live_p - h1_close)
     thr = max(GAP_MAX_USD, GAP_ATR_MULT * ref_atr)
     if gap <= thr: return True, gap, thr, None
     return False, gap, thr, f"gap ${gap:.2f} > ${thr:.2f}"
-
 
 def check_h1_staleness(h1, now_utc):
     if not h1: return False, "no H1"
@@ -1362,7 +1289,6 @@ def check_h1_staleness(h1, now_utc):
 # ==================== GRADE ====================
 def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
     score = 100; notes = []
-    score_cap = None  # v13
     w = sig.get("why", "").lower()
     fade_side = ctx.get("fade_side")
     m5_state = ctx.get("m5_state", "FLAT")
@@ -1423,15 +1349,11 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
             ("break", "momentum", "cont", "compression", "base", "trendline")):
         score -= 5
         notes.append("⚠️ Vol N/A (data gap)")
-        # v13 PATCH A: missing data must not be best-case for breakouts
-        if any(k in w for k in ("break", "compression", "base", "trendline")):
-            score_cap = VOL_NA_BREAKOUT_MAX_SCORE
-            notes.append(f"🚫 Data gap on breakout → cap {VOL_NA_BREAKOUT_MAX_SCORE}")
-            sig["data_gap"] = True
     if vr is not None:
         is_breakout = any(k in w for k in
                          ("break", "compression", "base", "trendline"))
         if is_breakout:
+            # v12.9.3: hard penalty — weak-vol breakouts won't fire (grade C/D)
             if vr < VOLUME_DEAD:
                 score -= 60; notes.append(f"🚫 DEAD vol {vr}x for breakout")
             elif vr < VOLUME_VERY_WEAK:
@@ -1445,8 +1367,6 @@ def grade_signal(sig, ctx, h1_close=None, ref_atr=None):
                 score -= VOLUME_VERY_WEAK_PENALTY; notes.append(f"🚫 Very weak vol {vr}x")
             elif vr < VOLUME_WEAK_RATIO:
                 score -= 30; notes.append(f"⚠️ Weak vol {vr}x")
-    if score_cap is not None:
-        score = min(score, score_cap)
     grade = "A" if score >= 80 else "B" if score >= 60 else "C" if score >= 40 else "D"
     return grade, score, notes
 
@@ -1490,11 +1410,9 @@ def load_state():
     st["last_near_miss"] = loaded.get("last_near_miss")
     return st
 
-
 def save_state(st):
     try: json.dump(st, open(STATE_FILE, "w"), indent=2, default=str)
     except Exception as e: print(f"[state] {e}")
-
 
 def should_notify_abort(st, category, now):
     last = st.get("last_abort") or {}
@@ -1509,7 +1427,6 @@ def should_notify_abort(st, category, now):
     st["last_abort"] = {"key": category, "ts": now.isoformat()}
     return True
 
-
 def should_send_near_miss(st, now):
     if not _NEAR_MISSES: return False
     last = st.get("last_near_miss")
@@ -1520,7 +1437,6 @@ def should_send_near_miss(st, now):
         return (now - lt).total_seconds() >= NEAR_MISS_HOURS * 3600
     except Exception:
         return True
-
 
 def compute_perf(st):
     hist = st.get("history") or []
@@ -1538,6 +1454,7 @@ def compute_perf(st):
 
 
 def recent_loss_cooldown(st, now, fade_side=None, long_ok=False, short_ok=False):
+    """v12.9.2: side-aware cooldown with TWO bypass conditions."""
     if not st.get("history"): return None
     for h in reversed(st["history"]):
         if h.get("result") == "LOSS":
@@ -1617,20 +1534,6 @@ def apply_tp_policy(sig, ctx):
 
 
 # ==================== OPEN TRADE MANAGER ====================
-def _simulate_shadow(entry, side, shadow_sl, tp1, tp2, bars, from_ts):
-    """v13 PATCH C: simple walk — did wider SL allow TP1 first?"""
-    if not bars or shadow_sl is None: return "no_data", None
-    for b in bars:
-        if b["t"] < from_ts: continue
-        if side == "LONG":
-            if b["l"] <= shadow_sl: return "shadow_sl", shadow_sl
-            if b["h"] >= tp1:      return "shadow_tp1", tp1
-        else:
-            if b["h"] >= shadow_sl: return "shadow_sl", shadow_sl
-            if b["l"] <= tp1:       return "shadow_tp1", tp1
-    return "shadow_open", None
-
-
 def _resolve_sig(sig, hit, exit_p, tp2, entry, sl, risk, now, age, tp1_done):
     if hit == "SL":
         if tp1_done:
@@ -1675,6 +1578,7 @@ def check_open_signals(st, price, now, bars=None):
         is_v12 = sig.get("strategy_v", "").startswith("12.")
         atr_ref = sig.get("atr_used", 10.0)
         be_pips = sig.get("be_trigger_pips", BE_TRIGGER_PIPS)
+        # v12.9.3: pre-TP1 BE gate
         if ENABLE_PRE_TP1_BE:
             be_trigger = be_pips * PIP
         else:
@@ -1817,23 +1721,6 @@ def check_open_signals(st, price, now, bars=None):
                     else: hit = "TP1"
         if hit in ("SL", "TP2", "TP1_FULL", "TRAIL_STOP"):
             _resolve_sig(sig, hit, hit_exit, tp2, entry, sl, risk, now, age, tp1_done)
-            # v13 PATCH C: shadow outcome
-            if sig.get("shadow_sl") is not None and bars:
-                sh_out, sh_exit = _simulate_shadow(
-                    entry, side, sig["shadow_sl"], tp1, tp2, bars, created_ts)
-                sig["shadow_exit"] = sh_exit
-                res = sig.get("result")
-                if res in ("WIN", "BREAKEVEN"):
-                    sig["shadow_outcome"] = "irrelevant"
-                elif res == "LOSS":
-                    if sh_out == "shadow_tp1":
-                        sig["shadow_outcome"] = "clamp_cost"
-                    elif sh_out == "shadow_sl":
-                        sig["shadow_outcome"] = "clamp_saved"
-                    else:
-                        sig["shadow_outcome"] = sh_out
-                else:
-                    sig["shadow_outcome"] = sh_out
             resolved.append(sig)
         elif expired_now:
             if tp1_done:
@@ -1867,14 +1754,8 @@ def check_open_signals(st, price, now, bars=None):
 
 def filter_cooldown(cands, st):
     if len(st["open_signals"]) >= MAX_OPEN_SIGNALS:
-        if cands:
-            for name, emoji, sig in cands:
-                _miss(sig["side"], name, "open_cap",
-                      f"already {len(st['open_signals'])} open (max {MAX_OPEN_SIGNALS})",
-                      price=sig.get("entry"))
-        else:
-            _miss("—", "FILTER", "open_cap",
-                  f"already {len(st['open_signals'])} open (max {MAX_OPEN_SIGNALS})")
+        _miss("—", "FILTER", "open_cap",
+              f"already {len(st['open_signals'])} open (max {MAX_OPEN_SIGNALS})")
         return []
     out = []; seen = set()
     open_sides = set(s["side"] for s in st["open_signals"])
@@ -1882,14 +1763,13 @@ def filter_cooldown(cands, st):
         k = (sig["side"], round(sig["entry"], 1))
         if k in seen:
             _miss(sig["side"], name, "duplicate",
-                  f"same entry {sig['entry']:.1f}", price=sig["entry"]); continue
+                  f"same entry {sig['entry']:.1f}"); continue
         if sig["side"] in open_sides:
             _miss(sig["side"], name, "same_side_open",
-                  "already have this side open", price=sig["entry"]); continue
+                  "already have this side open"); continue
         if open_sides and sig["side"] not in open_sides:
             _miss(sig["side"], name, "side_locked",
-                  f"opposite side ({list(open_sides)[0]}) open",
-                  price=sig["entry"]); continue
+                  f"opposite side ({list(open_sides)[0]}) open"); continue
         seen.add(k); out.append((name, emoji, sig))
     def _max_sl(s):
         a = s.get("atr_used", 10.0)
@@ -1902,8 +1782,7 @@ def filter_cooldown(cands, st):
             kept.append(c)
         else:
             _miss(c[2]["side"], c[0], "sl_cap",
-                  f"SL {c[2]['risk']/PIP:.0f}p > {cap:.0f}p cap",
-                  price=c[2].get("entry"))
+                  f"SL {c[2]['risk']/PIP:.0f}p > {cap:.0f}p cap")
     out = kept
     if not out: return []
     sides = set(c[2]["side"] for c in out)
@@ -1924,8 +1803,7 @@ def filter_cooldown(cands, st):
     if len(out) > 1:
         for c in out[1:]:
             _miss(c[2]["side"], c[0], "picked_higher",
-                  f"lost to {out[0][0]} (score {int(sc(out[0]))} vs {int(sc(c))})",
-                  price=c[2].get("entry"))
+                  f"lost to {out[0][0]} (score {int(sc(out[0]))} vs {int(sc(c))})")
     return out[:1]
 
 
@@ -1975,7 +1853,6 @@ def fmt_signal(sig, notes=None):
             f"{bias_line}"
             + (("\n " + "\n ".join(notes)) if notes else ""))
 
-
 def fmt_prev(res):
     if not res: return ""
     lines = ["📈 RESULT(S)"]
@@ -1985,7 +1862,6 @@ def fmt_prev(res):
         lines.append(f" {ic} {s['result']} · {arr} {s['entry']:.2f} → "
                      f"{s['exit_price']:.2f} ({s['pips']:+.0f} pips) · {s['age_hours']}h")
     return "\n".join(lines)
-
 
 def fmt_stats(st):
     s = st["stats"]
@@ -1997,7 +1873,6 @@ def fmt_stats(st):
             f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
             f"Win {wr:.0f}% · {s['total_pips']:+.0f} pips net\n"
             f" PF:{perf['pf']:.2f} · RF:{perf['rf']:.2f} · MaxDD:{perf['max_dd']:.0f} pips")
-
 
 def fmt_tp1_event(t):
     arr = "🟢 BUY" if t["side"] == "LONG" else "🔴 SELL"
@@ -2064,8 +1939,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
     lines.append(f" DXY 4h: {dxy_label(dxy)}")
     lines.append(f" Volume: {volume_label(vol)}")
     if live_src:
-        deg = "" if str(live_src).startswith("Deriv") else " ⚠️ DEGRADED"
-        lines.append(f" Source: {live_src}{deg}")
+        lines.append(f" Source: {live_src}")
     lines.append("")
     if st["open_signals"]:
         lines.append(f"🔓 OPEN ({len(st['open_signals'])})")
@@ -2098,9 +1972,7 @@ def build_heartbeat(st, spot, m, hh, h4s, dd, news_ok, news_event, news_events,
 # ==================== MAIN ====================
 def main():
     _NEAR_MISSES.clear()
-    print(f"=== agent.py v{STRATEGY_V} · Journal + Data-Gap Fix + Shadow SL ===")
-    if not HAS_JOURNAL:
-        print("[journal] DISABLED — journal.py not in folder")
+    print(f"=== agent.py v{STRATEGY_V} · BE-Fix + Weak-Vol Reject + Near-Miss Dedupe ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
     if not is_market_open(now):
@@ -2121,11 +1993,6 @@ def main():
     if live_p is None:
         live_p = h1[-1]["c"]; live_src = f"{core_src}(close)"
     print(f"[live] {live_p:.2f} from {live_src}")
-    # v13 PATCH B: data source health
-    data_degraded = not (str(core_src or "").startswith("Deriv")
-                         and str(live_src or "").startswith("Deriv"))
-    if data_degraded:
-        print(f"[data] ⚠️ DEGRADED core={core_src} live={live_src}")
     h1_close = h1[-1]["c"]
     ref_atr = _h1_atr_bars(h1, 14)
     ok, gap, thr, reason = check_gap(live_p, h1_close, ref_atr)
@@ -2207,59 +2074,6 @@ def main():
     for r in resolved:
         print(f"[result] {r['result']} {r['side']} @ {r['entry']:.2f} → "
               f"{r['exit_price']:.2f} ({r['pips']:+.0f} pips)")
-        # v13: journal log
-        if HAS_JOURNAL and JOURNAL_ENABLED:
-            try:
-                bs = r.get("bias_snapshot") or {}
-                notes_parts = list(str(n) for n in (r.get("filter_notes") or [])[:3])
-                if r.get("feed_drift"):
-                    notes_parts.append(f"drift={r['feed_drift']}")
-                if r.get("data_gap"):
-                    notes_parts.append("data_gap")
-                _j_log_trade({
-                    "trade_id": r.get("id", ""),
-                    "ts_open": r.get("created_at", ""),
-                    "ts_close": r.get("closed_at", ""),
-                    "symbol": "GOLD",
-                    "setup": r.get("kind", ""),
-                    "grade": r.get("grade", ""),
-                    "score": r.get("score", ""),
-                    "direction": r.get("side", ""),
-                    "entry_expected": round(r.get("entry", 0) or 0, 2),
-                    "entry_actual": round(r.get("entry", 0) or 0, 2),
-                    "slippage_pips": 0,
-                    "sl": round(r.get("sl_initial", r.get("sl", 0)) or 0, 2),
-                    "tp1": round(r.get("tp1", 0) or 0, 2),
-                    "tp2": round(r.get("tp2", 0) or 0, 2),
-                    "sl_struct_pips": r.get("sl_struct_pips", ""),
-                    "sl_final_pips": r.get("sl_pips", ""),
-                    "atr_pips": r.get("atr_pips", ""),
-                    "shadow_sl_pips": r.get("shadow_sl_pips", ""),
-                    "shadow_outcome": r.get("shadow_outcome", ""),
-                    "shadow_exit": r.get("shadow_exit", ""),
-                    "vol_x": r.get("volume_at_entry", ""),
-                    "adx_h1": bs.get("adx", ""),
-                    "d1_bias": bs.get("d1", ""),
-                    "h4_bias": bs.get("h4", ""),
-                    "m15_bias": bs.get("m15", ""),
-                    "data_source": live_src,
-                    "data_degraded": data_degraded,
-                    "exit_reason": r.get("result", ""),
-                    "pips": r.get("pips", 0),
-                    "risk_usd": round(r.get("risk", 0) or 0, 2),
-                    "hold_min": round((r.get("age_hours", 0) or 0) * 60),
-                    "notes": " | ".join(notes_parts)[:200],
-                })
-            except Exception as e:
-                print(f"[journal] trade log err: {e}")
-
-    # v13: resolve matured blocked entries
-    if HAS_JOURNAL and JOURNAL_ENABLED and m15:
-        try:
-            n = _j_resolve_pending(m15, now)
-            if n: print(f"[journal] resolved {n} blocked")
-        except Exception as e:
-            print(f"[journal] resolve err: {e}")
 
     gate = (circuit_breaker(st, now)
             or recent_loss_cooldown(st, now, fade_side=fade_side,
@@ -2328,7 +2142,7 @@ def main():
 
     found = filter_cooldown(cands, st) if cands else []
     found = filter_fade_mode(found, fade_side)
-    found = filter_weak_breakout(found, volume_ratio)
+    found = filter_weak_breakout(found, volume_ratio)  # v12.9.3
     if fade_side:
         print(f"[filter] after fade+weak-vol filter={len(found)}")
     else:
@@ -2342,14 +2156,12 @@ def main():
         graded.append((name, emoji, sig, g))
         if g in ("C", "D"):
             _miss(sig["side"], name, f"grade_{g}",
-                  f"score {sc} — {' | '.join(notes) if notes else 'no notes'}",
-                  price=sig.get("entry"))
+                  f"score {sc} — {' | '.join(notes) if notes else 'no notes'}")
 
     to_fire = [(n, e, s) for n, e, s, g in graded if g in ("A", "B")]
     c_blocked = [(n, e, s, g) for n, e, s, g in graded if g in ("C", "D")]
     for name, emoji, sig, g in c_blocked:
         shadow_log(sig, sig.get("filter_notes"), now)
-    fired_ids = []
     if to_fire:
         for name, emoji, sig in to_fire:
             apply_tp_policy(sig, ctx)
@@ -2366,19 +2178,7 @@ def main():
                 "checked_until_ts": int(now.timestamp()),
                 "volume_at_entry": volume_ratio,
             })
-            fired_ids.append(sid)
             print(f"[fire] {name} {sig['side']} @ {sig['entry']:.2f} SL {sig['sl']:.2f}")
-        # v13 PATCH D: feed drift (slippage proxy)
-        if JOURNAL_ENABLED:
-            try:
-                drift = _check_feed_drift(spot)
-                if drift:
-                    print(f"[feed] drift pips {drift} (slippage proxy)")
-                    for s in st["open_signals"]:
-                        if s.get("id") in fired_ids:
-                            s["feed_drift"] = drift
-            except Exception as e:
-                print(f"[feed] drift err: {e}")
     save_state(st)
 
     sections = []
@@ -2394,30 +2194,6 @@ def main():
 
     print_near_miss_summary()
 
-    # v13: register near-misses for outcome tracking
-    if HAS_JOURNAL and JOURNAL_ENABLED:
-        skip_stages = {"duplicate", "same_side_open", "side_locked",
-                       "picked_higher", "open_cap"}
-        registered = 0
-        for nm in _NEAR_MISSES:
-            if nm.get("price") is None: continue
-            if nm["stage"] in skip_stages: continue
-            try:
-                _j_register_blocked(
-                    setup=nm["finder"], direction=nm["side"],
-                    entry_level=nm["price"], block_reason=nm["stage"],
-                    vol_x=volume_ratio,
-                    adx_h1=round(regime_val, 1),
-                    rsi_h1=round(hh["rsi"], 1),
-                    d1_bias=round(dd["bias"], 2),
-                    data_source=live_src,
-                    notes=nm["reason"][:150],
-                )
-                registered += 1
-            except Exception as e:
-                print(f"[journal] blocked err: {e}")
-        if registered: print(f"[journal] registered {registered} blocked")
-
     last_hb = st.get("last_heartbeat")
     should_hb = True
     if last_hb:
@@ -2430,7 +2206,7 @@ def main():
             pass
 
     nm_text = format_near_miss_summary()
-    nm_relevant = near_miss_is_relevant()
+    nm_relevant = near_miss_is_relevant()  # v12.9.3
     parts_to_send = []
     sent_tag = []
     if sections:
