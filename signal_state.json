@@ -1,49 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "SHORT",
-      "entry": 3650.4344,
-      "sl": 3658.4344,
-      "sl_initial": 3658.4344,
-      "tp1": 3642.4344,
-      "tp2": 3634.4344,
-      "risk": 8.0,
-      "why": "M15 S/R break < 3654.66 (RSI 34)",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 11.799897857142826,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "target_hint": null,
-      "strategy_v": "12.9.3",
-      "sl_clamped_from": 176.9984678571427,
-      "grade": "A",
-      "score": 95,
-      "filter_notes": [
-        "\u26a0\ufe0f Vol N/A (data gap)"
-      ],
-      "tp1_full_close": true,
-      "tp_policy": "weak vol Nonex \u2192 full close TP1 \u00b7 SL\u2192BE@TP1",
-      "be_trigger_pips": 50.0,
-      "be_trigger_enabled": false,
-      "trail_lookback": 5,
-      "bias_snapshot": {
-        "m15": -1.0,
-        "h1": -1.0,
-        "h4": -0.3333333333333333,
-        "d1": -1.0,
-        "adx": 27.8,
-        "m5": "DOWN"
-      },
-      "id": "S20261211021525",
-      "created_at": "2026-12-11T02:15:25.059262+00:00",
-      "max_hours": 4,
-      "checked_until_ts": 1796958900,
-      "volume_at_entry": null
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "scalp",
@@ -2937,15 +2893,63 @@
       "exit_price": 3655.00366,
       "closed_at": "2026-12-11T02:15:25.059262+00:00",
       "age_hours": 0.2
+    },
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3650.4344,
+      "sl": 3658.4344,
+      "sl_initial": 3658.4344,
+      "tp1": 3642.4344,
+      "tp2": 3634.4344,
+      "risk": 8.0,
+      "why": "M15 S/R break < 3654.66 (RSI 34)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 11.799897857142826,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "target_hint": null,
+      "strategy_v": "12.9.3",
+      "sl_clamped_from": 176.9984678571427,
+      "grade": "A",
+      "score": 95,
+      "filter_notes": [
+        "\u26a0\ufe0f Vol N/A (data gap)"
+      ],
+      "tp1_full_close": true,
+      "tp_policy": "weak vol Nonex \u2192 full close TP1 \u00b7 SL\u2192BE@TP1",
+      "be_trigger_pips": 50.0,
+      "be_trigger_enabled": false,
+      "trail_lookback": 5,
+      "bias_snapshot": {
+        "m15": -1.0,
+        "h1": -1.0,
+        "h4": -0.3333333333333333,
+        "d1": -1.0,
+        "adx": 27.8,
+        "m5": "DOWN"
+      },
+      "id": "S20261211021525",
+      "created_at": "2026-12-11T02:15:25.059262+00:00",
+      "max_hours": 4,
+      "checked_until_ts": 1796958900,
+      "volume_at_entry": null,
+      "result": "LOSS",
+      "pips": -80.0,
+      "exit_price": 3658.4344,
+      "closed_at": "2026-12-11T03:45:23.482671+00:00",
+      "age_hours": 1.5
     }
   ],
   "stats": {
-    "total": 84,
+    "total": 85,
     "wins": 30,
-    "losses": 32,
+    "losses": 33,
     "expired": 1,
     "breakeven": 21,
-    "total_pips": 1483.2
+    "total_pips": 1403.2
   },
   "last_heartbeat": "2026-12-11T02:45:25.152926+00:00",
   "last_c_warning": null,
