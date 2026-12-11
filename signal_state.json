@@ -1,5 +1,50 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "reversal",
+      "side": "LONG",
+      "entry": 3665.15174,
+      "sl": 3653.064809285714,
+      "sl_initial": 3653.064809285714,
+      "tp1": 3677.2386707142855,
+      "tp2": 3689.325601428571,
+      "risk": 12.0869307142857,
+      "why": "H1 RSI 18 EXTREME oversold \u00b7 counter-bias fade (H4 -0.33)",
+      "hold": "1-6h",
+      "tf": "M15",
+      "sl_pips": 120.9,
+      "atr_used": 23.367941428571548,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "target_hint": null,
+      "strategy_v": "12.9.3",
+      "sl_clamped_from": null,
+      "grade": "B",
+      "score": 64,
+      "filter_notes": [
+        "\u2696\ufe0f Counter-bias fade \u2014 reduce size",
+        "\u26a0\ufe0f D1 bias -1.00 vs LONG"
+      ],
+      "tp1_full_close": true,
+      "tp_policy": "reversal \u2192 full close TP1 \u00b7 SL\u2192BE@TP1",
+      "be_trigger_pips": 50.0,
+      "be_trigger_enabled": false,
+      "trail_lookback": 5,
+      "bias_snapshot": {
+        "m15": -1.0,
+        "h1": -1.0,
+        "h4": -0.3333333333333333,
+        "d1": -1.0,
+        "adx": 24.2,
+        "m5": "DOWN"
+      },
+      "id": "L20261211000039",
+      "created_at": "2026-12-11T00:00:39.551424+00:00",
+      "max_hours": 8,
+      "checked_until_ts": 1796947239,
+      "volume_at_entry": 0.55
+    }
+  ],
   "history": [
     {
       "kind": "scalp",
