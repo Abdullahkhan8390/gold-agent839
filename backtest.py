@@ -237,7 +237,7 @@ def main():
     ap.add_argument("--window", type=int, default=600)
     ap.add_argument("--grade", choices=["A", "B"], default=None)
     ap.add_argument("--source", choices=["deriv", "yahoo", "twelvedata"],
-                    default="deriv")
+                    default="auto")
     ap.add_argument("--csv", default=None,
                     help="save trades to CSV (path)")
     args = ap.parse_args()
@@ -248,16 +248,27 @@ def main():
         print(f"Grade filter: {args.grade} only")
     print()
 
-    # Fetch data
-    if args.source == "deriv":
-        bars = fetch_deriv("1h", args.bars)
-    elif args.source == "yahoo":
-        bars = fetch_ohlc_yahoo("1h", "60d")
-    else:
-        bars = fetch_twelvedata("1h", args.bars)
+       # Fetch data — fallback chain for 'auto'
+    bars = []
+    chain = (["deriv", "twelvedata", "yahoo"]
+             if args.source == "auto" else [args.source])
+    for src in chain:
+        print(f"[data] trying {src}...")
+        if src == "deriv":
+            bars = fetch_deriv("1h", args.bars); need = 700
+        elif src == "twelvedata":
+            bars = fetch_twelvedata("1h", args.bars); need = 700
+        else:
+            bars = fetch_ohlc_yahoo("1h", "60d"); need = 500
+        got = len(bars) if bars else 0
+        print(f"[data] {src}: {got} bars (need {need})")
+        if bars and got >= need:
+            print(f"[data] using {src}")
+            break
+        bars = []
 
     if not bars:
-        print(f"[error] no data from {args.source}")
+        print("[error] no data from any source in chain")
         sys.exit(1)
 
     # Drop final partial bar
