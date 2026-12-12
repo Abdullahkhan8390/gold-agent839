@@ -1,211 +1,334 @@
 #!/usr/bin/env python3
 """
-backtest.py — Bar-by-bar backtester for agent.py SMC logic.
-Conservative same-bar SL/TP handling + spread/slippage cost model.
-"""
+backtest.py — Agent v15 Strategy Backtester
 
-import argparse
+Replays agent.py v15's SMC logic bar-by-bar over historical H1 data,
+reports win rate, PF, expectancy, drawdown.
+
+WHY H1 (not M5):
+  Live uses M5 MSS. Free historical M5 is only ~30 days → 2-3 trades,
+  no statistical meaning. H1 gives ~5000 bars / ~200 days.
+
+FIDELITY TRADE-OFFS (documented, not bugs):
+  - MSS trigger: H1 (live: M5)      → fewer, wider trades
+  - Entry: next H1 bar open          → realistic slippage proxy
+  - Ambiguous bar: SL checked 1st    → pessimistic
+  - Trail: 10 H1 bars (10h)          → wider than live
+  - grade_smc sees dxy=None,vol=None → -20 penalty automatic
+
+USAGE:
+  python backtest.py                       # 5000 H1 bars, grade A+B
+  python backtest.py --bars 3000
+  python backtest.py --grade A             # only grade A
+  python backtest.py --source yahoo
+  python backtest.py --window 400          # lighter warmup
+"""
+import sys, argparse, datetime, csv, os
+sys.path.insert(0, ".")
+
 from agent import (
-    PIP,
-    KIND_HOLD_HOURS,
-    atr_last,
-    bucketed,
-    build_smc_sig,
-    build_poi_list,
-    detect_bos,
-    fetch_ohlc_yahoo,
-    find_liquidity,
-    find_smc_setups,
-    find_swings,
-    grade_smc,
-    premium_discount,
-    update_trail,
+    fetch_deriv, fetch_ohlc_yahoo, fetch_twelvedata,
+    bucketed, find_swings, build_poi_list, find_liquidity,
+    detect_mss, premium_discount, find_smc_setups,
+    build_smc_sig, grade_smc, atr_last,
+    PIP, MIN_RR, MAX_SL_PIPS, TRAIL_TRIGGER_PIPS,
+    TRAIL_BE_CUSHION, TRAIL_M5_BARS, KIND_HOLD_HOURS, STRATEGY_V,
 )
 
+UTC = datetime.timezone.utc
 
-def run_backtest(m5_bars, spread_cost=0.30, slippage_cost=0.10):
-    total_cost = spread_cost + slippage_cost
-    h1_bars = bucketed(m5_bars, 1)
-    h4_bars = bucketed(m5_bars, 4)
 
-    open_trade = None
-    trades = []
+def simulate_trade(sig, entry_price, future_bars, max_bars):
+    """Bar-by-bar exit sim. SL checked before TP (pessimistic)."""
+    side = sig["side"]
+    entry = entry_price
+    risk = abs(entry - sig["sl"])
+    sl = sig["sl"]
+    tp = sig["tp2"]
+    sl_init = sig["sl"]
+    trail_active = False
 
-    for i in range(120, len(m5_bars)):
-        cur = m5_bars[i]
-        spot = cur["c"]
-        m5_slice = m5_bars[max(0, i - 250) : i + 1]
-        h1_slice = [b for b in h1_bars if b["t"] <= cur["t"]][-300:]
-        h4_slice = [b for b in h4_bars if b["t"] <= cur["t"]][-200:]
+    limit = min(len(future_bars), max_bars)
 
-        if len(h1_slice) < 30 or len(h4_slice) < 20:
-            continue
+    for i in range(limit):
+        bar = future_bars[i]
 
-        # Manage open trade
-        if open_trade is not None:
-            update_trail(open_trade, spot, m5_slice)
-            side = open_trade["side"]
-            sl = open_trade["sl"]
-            tp = open_trade["tp2"]
-            entry = open_trade["entry"]
-            bars_held = i - open_trade["entry_idx"]
-            max_bars = int(KIND_HOLD_HOURS.get(open_trade["kind"], 8) * 12)
+        # 1) SL / TP on this bar (SL first — pessimistic)
+        if side == "LONG":
+            if bar["l"] <= sl:
+                return ("TRAIL_STOP" if trail_active else "SL"), sl, i
+            if bar["h"] >= tp:
+                return "TP", tp, i
+        else:
+            if bar["h"] >= sl:
+                return ("TRAIL_STOP" if trail_active else "SL"), sl, i
+            if bar["l"] <= tp:
+                return "TP", tp, i
 
-            hit_sl = (cur["l"] <= sl) if side == "LONG" else (cur["h"] >= sl)
-            hit_tp = (cur["h"] >= tp) if side == "LONG" else (cur["l"] <= tp)
-
-            exit_price = None
-            outcome = None
-
-            # Conservative: if both SL and TP touched in same bar, assume SL first
-            if hit_sl and hit_tp:
-                exit_price = sl
-                outcome = "TRAIL_STOP_AMBIG" if open_trade.get("trail_active") else "LOSS_AMBIG"
-            elif hit_sl:
-                exit_price = sl
-                outcome = "TRAIL_STOP" if open_trade.get("trail_active") else "LOSS"
-            elif hit_tp:
-                exit_price = tp
-                outcome = "WIN"
-            elif bars_held >= max_bars:
-                exit_price = spot
-                outcome = "EXPIRED"
-
-            if outcome is not None:
-                raw_move = (exit_price - entry) if side == "LONG" else (entry - exit_price)
-                net_move = raw_move - total_cost
-                pips = net_move / PIP
-                r_mult = net_move / max(open_trade["risk"], 1e-6)
-                trades.append({
-                    "side": side,
-                    "kind": open_trade["kind"],
-                    "outcome": outcome,
-                    "pips": round(pips, 1),
-                    "r": round(r_mult, 2),
-                    "bars_held": bars_held,
-                })
-                open_trade = None
-            continue
-
-        # Look for new entry
-        h4_pois = build_poi_list(h4_slice, "H4")
-        h1_pois = build_poi_list(h1_slice, "H1")
-        h4_liq = find_liquidity(h4_slice, lb=3)
-        h1_liq = find_liquidity(h1_slice, lb=3)
-        m5_liq = find_liquidity(m5_slice, lb=2)
-
-        h4_swings = find_swings(h4_slice, lb=3)
-        h1_swings = find_swings(h1_slice, lb=3)
-        h4_range = (
-            (min(s[1] for s in h4_swings[-20:]), max(s[1] for s in h4_swings[-20:]))
-            if len(h4_swings) >= 5
-            else (spot - 50.0, spot + 50.0)
-        )
-        h1_range = (
-            (min(s[1] for s in h1_swings[-20:]), max(s[1] for s in h1_swings[-20:]))
-            if len(h1_swings) >= 5
-            else (spot - 30.0, spot + 30.0)
-        )
-
-        h4_atr = atr_last([b["h"] for b in h4_slice], [b["l"] for b in h4_slice], [b["c"] for b in h4_slice], 14)
-        h1_atr = atr_last([b["h"] for b in h1_slice], [b["l"] for b in h1_slice], [b["c"] for b in h1_slice], 14)
-        m5_atr = atr_last([b["h"] for b in m5_slice], [b["l"] for b in m5_slice], [b["c"] for b in m5_slice], 14)
-
-        setups = find_smc_setups(
-            h4_pois, h1_pois, None, m5_slice, spot, h4_atr, h1_atr, h4_liq, h1_liq, h4_range, h1_range
-        )
-        if not setups:
-            bos = detect_bos(m5_slice, lb=2, lookback=12)
-            if bos:
-                if bos["type"] == "bull":
-                    tp = next((l[1] for l in m5_liq["buy_side"] if l[1] > spot + 1.5 * m5_atr), spot + 2.5 * m5_atr)
-                    setups.append({
-                        "side": "LONG",
-                        "kind": "breakout",
-                        "why": f"M5 BOS above {bos['level']:.2f}",
-                        "sl": spot - max(40 * PIP, 1.0 * m5_atr),
-                        "tp": tp,
-                        "pois": [],
-                        "zone": premium_discount(spot, h4_range[0], h4_range[1]),
-                    })
+        # 2) Trail update from this bar's close
+        close = bar["c"]
+        profit_pips = ((close - entry) if side == "LONG" else (entry - close)) / PIP
+        if profit_pips >= TRAIL_TRIGGER_PIPS:
+            recent = future_bars[max(0, i - TRAIL_M5_BARS + 1):i + 1]
+            if len(recent) >= TRAIL_M5_BARS:
+                risk_amt = abs(entry - sl_init)
+                if side == "LONG":
+                    floor = entry + TRAIL_BE_CUSHION * risk_amt
+                    swing = min(b["l"] for b in recent)
+                    new_sl = max(swing, floor)
+                    if new_sl > sl and new_sl < close:
+                        sl = new_sl
+                        trail_active = True
                 else:
-                    tp = next((l[1] for l in m5_liq["sell_side"] if l[1] < spot - 1.5 * m5_atr), spot - 2.5 * m5_atr)
-                    setups.append({
-                        "side": "SHORT",
-                        "kind": "breakout",
-                        "why": f"M5 BOS below {bos['level']:.2f}",
-                        "sl": spot + max(40 * PIP, 1.0 * m5_atr),
-                        "tp": tp,
-                        "pois": [],
-                        "zone": premium_discount(spot, h4_range[0], h4_range[1]),
-                    })
+                    floor = entry - TRAIL_BE_CUSHION * risk_amt
+                    swing = max(b["h"] for b in recent)
+                    new_sl = min(swing, floor)
+                    if new_sl < sl and new_sl > close:
+                        sl = new_sl
+                        trail_active = True
 
-        valid_sigs = []
-        for s in setups:
-            sig = build_smc_sig(s, spot, h4_atr if s["kind"] == "smc" else m5_atr, "BT")
-            if not sig:
+    # Expired — exit at last available bar's close
+    if limit < 1:
+        return "EXPIRED", entry, 0
+    return "EXPIRED", future_bars[limit - 1]["c"], limit - 1
+
+
+def run_backtest(bars, window_size=600, grade_filter=None):
+    """Main replay loop."""
+    trades = []
+    i = window_size
+    total = len(bars)
+
+    while i < total - 1:
+        window = bars[i - window_size + 1:i + 1]
+        spot = bars[i]["c"]
+
+        h4_window = bucketed(window, 4)
+
+        h4_atr = atr_last([b["h"] for b in h4_window],
+                          [b["l"] for b in h4_window],
+                          [b["c"] for b in h4_window], 14)
+        h1_atr = atr_last([b["h"] for b in window],
+                          [b["l"] for b in window],
+                          [b["c"] for b in window], 14)
+        if h4_atr <= 0 or h1_atr <= 0:
+            i += 1
+            continue
+
+        h4_pois = build_poi_list(h4_window, "H4")
+        h1_pois = build_poi_list(window, "H1")
+        h4_liq = find_liquidity(h4_window, lb=3)
+        h1_liq = find_liquidity(window, lb=3)
+
+        h4_swings = find_swings(h4_window, lb=3)
+        h1_swings = find_swings(window, lb=3)
+        h4_range = ((min(s[1] for s in h4_swings[-20:]),
+                     max(s[1] for s in h4_swings[-20:]))
+                    if len(h4_swings) >= 5 else (spot - 50, spot + 50))
+        h1_range = ((min(s[1] for s in h1_swings[-20:]),
+                     max(s[1] for s in h1_swings[-20:]))
+                    if len(h1_swings) >= 5 else (spot - 30, spot + 30))
+
+        # H1 as both LTF and MTF — approximation
+        setups = find_smc_setups(
+            h4_pois, h1_pois, window, window, spot,
+            h4_atr, h1_atr, h4_liq, h1_liq, h4_range, h1_range,
+        )
+
+        fired = False
+        for setup in setups:
+            sig = build_smc_sig(setup, spot, h4_atr, "H4/H1")
+            if sig is None:
                 continue
-            g, sc, _ = grade_smc(sig)
-            if g in ("A", "B"):
-                sig["score"] = sc
-                sig["entry_idx"] = i
-                valid_sigs.append(sig)
 
-        if valid_sigs:
-            valid_sigs.sort(key=lambda x: x["score"], reverse=True)
-            open_trade = valid_sigs[0]
+            # Backtest ctx — no historical news/DXY/volume
+            ctx = {"news_ok": True, "dxy_change_4h": None, "volume_ratio": None}
+            g, sc, _ = grade_smc(sig, ctx)
+            if grade_filter and g != grade_filter:
+                continue
+            if g not in ("A", "B"):
+                continue
+
+            if i + 1 >= total:
+                break
+            entry_price = bars[i + 1]["o"]
+            max_hours = KIND_HOLD_HOURS.get(sig["kind"], 8)
+            max_bars = int(max_hours)
+
+            future = bars[i + 1:]
+            result, exit_price, exit_idx = simulate_trade(
+                sig, entry_price, future, max_bars
+            )
+
+            pips = (((exit_price - entry_price) if sig["side"] == "LONG"
+                     else (entry_price - exit_price)) / PIP)
+
+            trades.append({
+                "side": sig["side"],
+                "entry": round(entry_price, 2),
+                "sl": round(sig["sl"], 2),
+                "tp": round(sig["tp2"], 2),
+                "exit": round(exit_price, 2),
+                "result": result,
+                "pips": round(pips, 1),
+                "rr_target": sig["rr"],
+                "risk_pips": round(sig["risk"] / PIP, 1),
+                "grade": g, "score": sc,
+                "entry_ts": bars[i + 1]["t"],
+                "entry_iso": datetime.datetime.fromtimestamp(
+                    bars[i + 1]["t"], tz=UTC).isoformat(),
+                "why": sig["why"][:120],
+            })
+
+            fired = True
+            # Skip past the trade's life + 1 more bar
+            i = i + exit_idx + 2
+            break
+
+        if not fired:
+            i += 1
 
     return trades
 
 
-def summarize(trades):
+def compute_stats(trades):
     if not trades:
-        print("No trades generated in backtest window.")
-        return
+        return {"total": 0, "wins": 0, "losses": 0, "be": 0, "expired": 0,
+                "win_rate": 0, "total_pips": 0, "avg_pips": 0,
+                "avg_win": 0, "avg_loss": 0, "pf": 0, "max_dd": 0,
+                "longs": 0, "shorts": 0}
 
-    wins = [t for t in trades if t["outcome"] == "WIN"]
-    losses = [t for t in trades if "LOSS" in t["outcome"] or "TRAIL_STOP" in t["outcome"]]
-    gross_profit = sum(t["pips"] for t in trades if t["pips"] > 0)
-    gross_loss = abs(sum(t["pips"] for t in trades if t["pips"] < 0))
-    net_pips = sum(t["pips"] for t in trades)
-    avg_r = sum(t["r"] for t in trades) / len(trades)
-    pf = (gross_profit / gross_loss) if gross_loss > 0 else float("inf")
+    wins = [t for t in trades if t["pips"] > 5]
+    losses = [t for t in trades if t["pips"] < -5]
+    be = [t for t in trades if -5 <= t["pips"] <= 5]
+    expired = [t for t in trades if t["result"] == "EXPIRED"]
 
-    # Max drawdown in R
-    cum_r = 0.0
-    peak_r = 0.0
-    max_dd_r = 0.0
+    gp = sum(t["pips"] for t in wins)
+    gl = abs(sum(t["pips"] for t in losses))
+
+    cum = peak = max_dd = 0.0
     for t in trades:
-        cum_r += t["r"]
-        if cum_r > peak_r:
-            peak_r = cum_r
-        dd = peak_r - cum_r
-        if dd > max_dd_r:
-            max_dd_r = dd
+        cum += t["pips"]
+        peak = max(peak, cum)
+        max_dd = max(max_dd, peak - cum)
 
-    decided = len(wins) + len(losses)
-    win_rate = (len(wins) / decided * 100.0) if decided > 0 else 0.0
+    total = len(trades)
+    dec = len(wins) + len(losses)
 
-    print(f"Total trades : {len(trades)}")
-    print(f"Wins / Losses: {len(wins)} / {len(losses)} (Win rate: {win_rate:.1f}%)")
-    print(f"Net pips     : {net_pips:+.1f}")
-    print(f"Profit factor: {pf:.2f}")
-    print(f"Expectancy   : {avg_r:+.2f}R per trade")
-    print(f"Max drawdown : {max_dd_r:.2f}R")
+    return {
+        "total": total,
+        "wins": len(wins), "losses": len(losses),
+        "be": len(be), "expired": len(expired),
+        "win_rate": (len(wins) / dec * 100) if dec > 0 else 0,
+        "total_pips": round(sum(t["pips"] for t in trades), 1),
+        "avg_pips": round(sum(t["pips"] for t in trades) / total, 1),
+        "avg_win": round(gp / len(wins), 1) if wins else 0,
+        "avg_loss": round(-gl / len(losses), 1) if losses else 0,
+        "pf": round(gp / gl, 2) if gl > 0 else 0,
+        "max_dd": round(max_dd, 1),
+        "longs": sum(1 for t in trades if t["side"] == "LONG"),
+        "shorts": sum(1 for t in trades if t["side"] == "SHORT"),
+    }
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Backtest SMC bot on 5m bars")
-    parser.add_argument("--symbol", default="GC=F", help="Yahoo symbol (default: GC=F)")
-    parser.add_argument("--range", dest="rng", default="30d", help="Yahoo range (default: 30d)")
-    parser.add_argument("--spread", type=float, default=0.30, help="Spread cost in price units")
-    parser.add_argument("--slippage", type=float, default=0.10, help="Slippage cost in price units")
-    args = parser.parse_args()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bars", type=int, default=5000)
+    ap.add_argument("--window", type=int, default=600)
+    ap.add_argument("--grade", choices=["A", "B"], default=None)
+    ap.add_argument("--source", choices=["deriv", "yahoo", "twelvedata"],
+                    default="deriv")
+    ap.add_argument("--csv", default=None,
+                    help="save trades to CSV (path)")
+    args = ap.parse_args()
 
-    bars = fetch_ohlc_yahoo("5m", args.rng, symbol=args.symbol, max_bars=5000)
-    print(f"Loaded {len(bars)} bars for {args.symbol} ({args.rng})")
-    trades = run_backtest(bars, spread_cost=args.spread, slippage_cost=args.slippage)
-    summarize(trades)
+    print(f"=== Backtest · agent v{STRATEGY_V} ===")
+    print(f"Source: {args.source} · bars: {args.bars} · window: {args.window}")
+    if args.grade:
+        print(f"Grade filter: {args.grade} only")
+    print()
+
+    # Fetch data
+    if args.source == "deriv":
+        bars = fetch_deriv("1h", args.bars)
+    elif args.source == "yahoo":
+        bars = fetch_ohlc_yahoo("1h", "60d")
+    else:
+        bars = fetch_twelvedata("1h", args.bars)
+
+    if not bars:
+        print(f"[error] no data from {args.source}")
+        sys.exit(1)
+
+    # Drop final partial bar
+    if len(bars) > 1:
+        bars = bars[:-1]
+
+    if len(bars) < args.window + 100:
+        print(f"[error] insufficient data: {len(bars)} bars "
+              f"(need {args.window + 100})")
+        sys.exit(1)
+
+    first = datetime.datetime.fromtimestamp(bars[0]["t"], tz=UTC)
+    last = datetime.datetime.fromtimestamp(bars[-1]["t"], tz=UTC)
+    print(f"Loaded {len(bars)} H1 bars · {first.date()} → {last.date()}")
+    print(f"Running backtest (window={args.window})...")
+    print()
+
+    trades = run_backtest(bars, args.window, args.grade)
+    stats = compute_stats(trades)
+
+    print("=== RESULT ===")
+    print(f"Total trades: {stats['total']}")
+    print(f"  Longs: {stats['longs']}  Shorts: {stats['shorts']}")
+    print(f"  Wins: {stats['wins']}  Losses: {stats['losses']}  "
+          f"BE: {stats['be']}  Expired: {stats['expired']}")
+    print(f"  Win rate: {stats['win_rate']:.1f}%")
+    print(f"  Total pips: {stats['total_pips']:+.1f}")
+    print(f"  Avg pips/trade: {stats['avg_pips']:+.1f}")
+    print(f"  Avg win: {stats['avg_win']:+.1f}  "
+          f"Avg loss: {stats['avg_loss']:+.1f}")
+    print(f"  Profit factor: {stats['pf']:.2f}")
+    print(f"  Max drawdown: {stats['max_dd']:.1f} pips")
+
+    if not trades:
+        print()
+        print("⚠️  ZERO trades in window.")
+        print("    Possible reasons:")
+        print("    - MIN_RR=2.0 + hard gates too strict for H1 MSS")
+        print("    - window too short (try --window 400)")
+        print("    - HTF POI tap rare at H1 entry"
+              " (expected: live uses M5 for tighter taps)")
+        sys.exit(0)
+
+    # Grade breakdown
+    a_trades = [t for t in trades if t["grade"] == "A"]
+    b_trades = [t for t in trades if t["grade"] == "B"]
+    print()
+    print("=== GRADE BREAKDOWN ===")
+    print(f"  A: {len(a_trades)} trades · "
+          f"{sum(t['pips'] for t in a_trades):+.1f} pips")
+    print(f"  B: {len(b_trades)} trades · "
+          f"{sum(t['pips'] for t in b_trades):+.1f} pips")
+
+    # Recent sample
+    print()
+    print("=== Last 8 trades ===")
+    for t in trades[-8:]:
+        ts = datetime.datetime.fromtimestamp(t["entry_ts"], tz=UTC)
+        print(f"  {ts.strftime('%Y-%m-%d %H:%M')}  {t['side']:5s} "
+              f"@ {t['entry']:.2f} → {t['exit']:.2f} "
+              f"({t['pips']:+.1f}p) [{t['result']:12s}] [{t['grade']}]")
+
+    # CSV export
+    if args.csv:
+        os.makedirs(os.path.dirname(args.csv) or ".", exist_ok=True)
+        with open(args.csv, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(trades[0].keys()))
+            w.writeheader()
+            for t in trades:
+                w.writerow(t)
+        print(f"\nCSV saved → {args.csv}")
 
 
 if __name__ == "__main__":
