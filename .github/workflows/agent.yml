@@ -30,11 +30,14 @@ jobs:
         run: pip install requests websocket-client
 
       - name: Run bot
+        
         env:
           PYTHONUNBUFFERED: "1"
-          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
+          DERIV_APP_ID: ${{ secrets.DERIV_APP_ID }}
+          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
         run: python agent.py
 
       - name: Persist state
