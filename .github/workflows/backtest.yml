@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       bars:
-        description: 'H1 bars (default 5000 ≈ 200 days)'
+        description: 'H1 bars (default 5000)'
         required: false
         default: '5000'
       grade:
@@ -12,9 +12,9 @@ on:
         required: false
         default: ''
       source:
-        description: 'Data source: deriv / yahoo / twelvedata'
+        description: 'Data source: auto / deriv / yahoo / twelvedata'
         required: false
-        default: 'deriv'
+        default: 'auto'
       window:
         description: 'Warmup window (default 600)'
         required: false
@@ -42,6 +42,7 @@ jobs:
       - name: Run backtest
         env:
           PYTHONUNBUFFERED: "1"
+          DERIV_APP_ID: ${{ secrets.DERIV_APP_ID }}
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
           BARS: ${{ inputs.bars }}
           GRADE: ${{ inputs.grade }}
