@@ -156,7 +156,8 @@ def print_near_miss_summary():
     if not _NEAR_MISSES:
         print("📋 NEAR-MISS: none — clean pass")
         return
-    print(f"\n📋 NEAR-MISS SUMMARY ({len(_NEAR_MISSES)} unique)")
+    print(f"
+📋 NEAR-MISS SUMMARY ({len(_NEAR_MISSES)} unique)")
     by_stage = defaultdict(list)
     for nm in _NEAR_MISSES:
         by_stage[nm["stage"]].append(nm)
@@ -179,7 +180,8 @@ def format_near_miss_summary(max_per_stage=2, max_stages=5):
         lines.append(f" 🚫 {stage} ({len(items)})")
         for it in items[:max_per_stage]:
             lines.append(f"   · {it['side']} {it['finder']}: {it['reason'][:70]}")
-    return "\n".join(lines)
+    return "
+".join(lines)
 
 
 # ==================== DERIV / DATA ====================
@@ -1021,12 +1023,18 @@ def shadow_log(sig, notes, now):
     try:
         os.makedirs("signals", exist_ok=True)
         fn = f"signals/shadow_{now.strftime('%Y%m%d')}.log"
-        line = (f"\n=== {now.isoformat()} ===\n"
+        line = (f"
+=== {now.isoformat()} ===
+"
                 f"  {sig['side']} @ {sig['entry']:.2f} [{sig.get('grade','?')} "
-                f"score={sig.get('score','?')}]\n"
-                f"  SL {sig['sl']:.2f} · TP {sig['tp1']:.2f}\n"
-                f"  Why: {sig['why']}\n"
-                f"  Notes: {' | '.join(notes) if notes else 'none'}\n")
+                f"score={sig.get('score','?')}]
+"
+                f"  SL {sig['sl']:.2f} · TP {sig['tp1']:.2f}
+"
+                f"  Why: {sig['why']}
+"
+                f"  Notes: {' | '.join(notes) if notes else 'none'}
+")
         with open(fn, "a") as f:
             f.write(line)
     except Exception as e:
@@ -1267,16 +1275,25 @@ def fmt_signal(sig, notes=None):
                 tf = {"m15": "M15", "h1": "H1", "h4": "H4", "d1": "D1"}[k]
                 parts.append(f"{tf} {bias_word(v)} {v:+.2f}")
         if parts:
-            bias_line = "\n Bias: " + " · ".join(parts)
-    return (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]\n"
-            f" SL: {sig['sl']:.2f} ({pips:.0f}p) — beyond POI\n"
-            f" TP: {tp:.2f} ({rr:.1f}R — next liquidity)\n"
-            f" Trail: SL→M5 swing after +{TRAIL_TRIGGER_PIPS}p (BE floor +{int(TRAIL_BE_CUSHION*100)}%)\n"
-            f" Why: {sig['why']}\n"
-            f" POIs: {sig.get('pois_summary','—')}\n"
+            bias_line = "
+ Bias: " + " · ".join(parts)
+    return (f"{arrow} @ {sig['entry']:.2f} [{badge} · {sig.get('score','?')}]
+"
+            f" SL: {sig['sl']:.2f} ({pips:.0f}p) — beyond POI
+"
+            f" TP: {tp:.2f} ({rr:.1f}R — next liquidity)
+"
+            f" Trail: SL→M5 swing after +{TRAIL_TRIGGER_PIPS}p (BE floor +{int(TRAIL_BE_CUSHION*100)}%)
+"
+            f" Why: {sig['why']}
+"
+            f" POIs: {sig.get('pois_summary','—')}
+"
             f" ATR: {sig.get('atr_used',0):.2f} · Hold: {sig['hold']} · {sig['tf']}"
             f"{bias_line}"
-            + (("\n " + "\n ".join(notes)) if notes else ""))
+            + (("
+ " + "
+ ".join(notes)) if notes else ""))
 
 
 def fmt_prev(res):
@@ -1287,7 +1304,8 @@ def fmt_prev(res):
         arr = "BUY" if s["side"] == "LONG" else "SELL"
         lines.append(f" {ic} {s['result']} · {arr} {s['entry']:.2f} → "
                      f"{s['exit_price']:.2f} ({s['pips']:+.0f} pips) · {s['age_hours']}h")
-    return "\n".join(lines)
+    return "
+".join(lines)
 
 
 def fmt_stats(st):
@@ -1296,9 +1314,11 @@ def fmt_stats(st):
     dec = s["wins"] + s["losses"]
     wr = (s["wins"] / dec * 100) if dec > 0 else 0
     perf = compute_perf(st)
-    return (f"📊 STATS ({s['total']} trades)\n"
+    return (f"📊 STATS ({s['total']} trades)
+"
             f" W:{s['wins']} L:{s['losses']} BE:{s['breakeven']} Exp:{s['expired']} · "
-            f"Win {wr:.0f}% · {s['total_pips']:+.0f} pips net\n"
+            f"Win {wr:.0f}% · {s['total_pips']:+.0f} pips net
+"
             f" PF:{perf['pf']:.2f} · RF:{perf['rf']:.2f} · MaxDD:{perf['max_dd']:.0f} pips")
 
 
@@ -1321,7 +1341,11 @@ def send_tg(text):
         os.makedirs("signals", exist_ok=True)
         fn = f"signals/{datetime.datetime.now(UTC).strftime('%Y%m%d')}.log"
         with open(fn, "a") as f:
-            f.write(f"\n\n=== {datetime.datetime.now(UTC).isoformat()} ===\n{text}\n")
+            f.write(f"
+
+=== {datetime.datetime.now(UTC).isoformat()} ===
+{text}
+")
     except Exception:
         pass
     if not tk: return
@@ -1388,7 +1412,8 @@ def build_heartbeat(st, spot, hh, h4s, dd, news_ok, news_event, news_events,
         lines.append("🔓 OPEN: 0")
     stats = fmt_stats(st)
     if stats: lines.append(""); lines.append(stats)
-    return "\n".join(lines)
+    return "
+".join(lines)
 
 
 # ==================== DIAGNOSTIC ====================
@@ -1447,7 +1472,8 @@ def main():
     h1, h4, d1, core_src = derive_core_tfs()
     if not h1 or not h4 or not d1 or len(h1) < 100 or len(d1) < 10:
         if should_notify_abort(st, "core_fail", now):
-            send_tg("🚨 GOLD ABORT\nCore TFs failed.")
+            send_tg("🚨 GOLD ABORT
+Core TFs failed.")
         save_state(st); return
     last_ts = h1[-1]["t"] + 3600
     if (now.timestamp() - last_ts) / 60 > H1_STALE_MIN:
@@ -1469,7 +1495,8 @@ def main():
     dd = state(d1, "D1")
     if not (hh and h4s and dd):
         if should_notify_abort(st, "state_fail", now):
-            send_tg("🚨 GOLD ABORT\nState failed.")
+            send_tg("🚨 GOLD ABORT
+State failed.")
         save_state(st); return
     spot = live_p
     adx_val = compute_adx(h1, 14)
@@ -1571,10 +1598,16 @@ def main():
 
     sections = []
     if to_fire:
-        head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}"
-        bodies = [f"{s['kind'].upper()} [{s.get('grade','?')}]\n"
+        head = f"🥇 GOLD — {now_pkt}
+Spot: {spot:.2f}"
+        bodies = [f"{s['kind'].upper()} [{s.get('grade','?')}]
+"
                   f"{fmt_signal(s, s.get('filter_notes'))}" for s in to_fire]
-        sections.append(f"{head}\n\n" + "\n\n".join(bodies))
+        sections.append(f"{head}
+
+" + "
+
+".join(bodies))
     if resolved:
         sections.append(fmt_prev(resolved))
 
@@ -1605,7 +1638,9 @@ def main():
     if not parts_to_send:
         print("[quiet] no events")
         save_state(st); return
-    send_tg("\n\n".join(parts_to_send))
+    send_tg("
+
+".join(parts_to_send))
     save_state(st)
     print(f"→ sent")
 
