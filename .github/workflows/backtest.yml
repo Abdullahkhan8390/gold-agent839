@@ -1,17 +1,32 @@
-name: Backtest
+name: Run Gold Backtest
 
 on:
   workflow_dispatch:
+    inputs:
+      symbol:
+        description: "Symbol (e.g., GC=F)"
+        required: true
+        default: "GC=F"
+      range:
+        description: "Range (e.g., 30d, 60d)"
+        required: true
+        default: "30d"
 
 jobs:
-  run:
+  backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install requests
-      - run: python backtest.py
-      
+
+      - name: Install dependencies
+        run: pip install requests websocket-client
+
+      - name: Run backtest
+        run: python3 backtest.py --symbol "${{ inputs.symbol }}" --range "${{ inputs.range }}" --spread 0.30 --slippage 0.10
+        
