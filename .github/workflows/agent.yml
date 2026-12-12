@@ -19,7 +19,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -31,6 +31,7 @@ jobs:
 
       - name: Run bot
         env:
+          PYTHONUNBUFFERED: "1"
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -40,25 +41,37 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if [ -f signal_state.json ]; then git add signal_state.json; fi
-          if [ -d signals ]; then git add signals/; fi
+
+          # Back up generated files (survive reset)
+          mkdir -p /tmp/backup
+          if [ -f signal_state.json ]; then cp signal_state.json /tmp/backup/; fi
+          if [ -d signals ]; then cp -r signals /tmp/backup/; fi
+
+          # Nothing was generated → nothing to persist
+          if [ ! -f /tmp/backup/signal_state.json ]; then
+            echo "No state file generated"
+            exit 0
+          fi
+
+          git add signal_state.json signals/ 2>/dev/null || true
           if git diff --staged --quiet; then
             echo "No state changes"
             exit 0
           fi
           git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
-          for i in 1 2 3 4 5; do
-            if git push; then
-              echo "Pushed successfully (attempt $i)"
-              exit 0
-            fi
-            echo "Push rejected — attempt $i failed, pulling remote changes..."
-            git fetch origin main
-            if ! git pull --no-rebase -X ours origin main; then
-              echo "Pull failed — aborting"
-              exit 1
-            fi
-          done
-          echo "Push failed after 5 attempts"
-          exit 1
+
+          if ! git push; then
+            echo "Push rejected — retrying with fresh base"
+            sleep 10
+            BRANCH="${GITHUB_REF_NAME:-main}"
+            git fetch origin "$BRANCH"
+            git reset --hard "origin/$BRANCH"
+            if [ -f /tmp/backup/signal_state.json ]; then cp /tmp/backup/signal_state.json .; fi
+            mkdir -p signals
+            if [ -d /tmp/backup/signals ]; then cp -r /tmp/backup/signals/. signals/; fi
+            git add signal_state.json signals/ 2>/dev/null || true
+            if git diff --staged --quiet; then exit 0; fi
+            git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
+            git push
+          fi
           
