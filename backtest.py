@@ -17,10 +17,11 @@ FIDELITY TRADE-OFFS (documented, not bugs):
   - grade_smc sees dxy=None,vol=None → -20 penalty automatic
 
 USAGE:
-  python backtest.py                       # 5000 H1 bars, grade A+B
+  python backtest.py                       # auto-source fallback
   python backtest.py --bars 3000
   python backtest.py --grade A             # only grade A
   python backtest.py --source yahoo
+  python backtest.py --source auto         # deriv → twelvedata → yahoo
   python backtest.py --window 400          # lighter warmup
 """
 import sys, argparse, datetime, csv, os
@@ -42,7 +43,6 @@ def simulate_trade(sig, entry_price, future_bars, max_bars):
     """Bar-by-bar exit sim. SL checked before TP (pessimistic)."""
     side = sig["side"]
     entry = entry_price
-    risk = abs(entry - sig["sl"])
     sl = sig["sl"]
     tp = sig["tp2"]
     sl_init = sig["sl"]
@@ -231,12 +231,38 @@ def compute_stats(trades):
     }
 
 
+def load_bars(source, bars_count):
+    """Fetch H1 bars with fallback chain. source='auto' → deriv→twelvedata→yahoo."""
+    chain = (["deriv", "twelvedata", "yahoo"]
+             if source == "auto" else [source])
+    bars = []
+    for src in chain:
+        print(f"[data] trying {src}...")
+        if src == "deriv":
+            bars = fetch_deriv("1h", bars_count)
+            need = 700
+        elif src == "twelvedata":
+            bars = fetch_twelvedata("1h", bars_count)
+            need = 700
+        else:
+            bars = fetch_ohlc_yahoo("1h", "60d")
+            need = 500
+        got = len(bars) if bars else 0
+        print(f"[data] {src}: {got} bars (need {need})")
+        if bars and got >= need:
+            print(f"[data] using {src}")
+            return bars, src
+        bars = []
+    return [], None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bars", type=int, default=5000)
     ap.add_argument("--window", type=int, default=600)
     ap.add_argument("--grade", choices=["A", "B"], default=None)
-    ap.add_argument("--source", choices=["deriv", "yahoo", "twelvedata"],
+    ap.add_argument("--source",
+                    choices=["deriv", "yahoo", "twelvedata", "auto"],
                     default="auto")
     ap.add_argument("--csv", default=None,
                     help="save trades to CSV (path)")
@@ -248,25 +274,8 @@ def main():
         print(f"Grade filter: {args.grade} only")
     print()
 
-       # Fetch data — fallback chain for 'auto'
-    bars = []
-    chain = (["deriv", "twelvedata", "yahoo"]
-             if args.source == "auto" else [args.source])
-    for src in chain:
-        print(f"[data] trying {src}...")
-        if src == "deriv":
-            bars = fetch_deriv("1h", args.bars); need = 700
-        elif src == "twelvedata":
-            bars = fetch_twelvedata("1h", args.bars); need = 700
-        else:
-            bars = fetch_ohlc_yahoo("1h", "60d"); need = 500
-        got = len(bars) if bars else 0
-        print(f"[data] {src}: {got} bars (need {need})")
-        if bars and got >= need:
-            print(f"[data] using {src}")
-            break
-        bars = []
-
+    # Fetch data — fallback chain for 'auto'
+    bars, used_src = load_bars(args.source, args.bars)
     if not bars:
         print("[error] no data from any source in chain")
         sys.exit(1)
@@ -277,12 +286,13 @@ def main():
 
     if len(bars) < args.window + 100:
         print(f"[error] insufficient data: {len(bars)} bars "
-              f"(need {args.window + 100})")
+              f"(need {args.window + 100}). Try --bars 1000 --window 400.")
         sys.exit(1)
 
     first = datetime.datetime.fromtimestamp(bars[0]["t"], tz=UTC)
     last = datetime.datetime.fromtimestamp(bars[-1]["t"], tz=UTC)
-    print(f"Loaded {len(bars)} H1 bars · {first.date()} → {last.date()}")
+    print(f"Loaded {len(bars)} H1 bars from {used_src} · "
+          f"{first.date()} → {last.date()}")
     print(f"Running backtest (window={args.window})...")
     print()
 
