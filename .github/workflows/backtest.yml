@@ -1,32 +1,64 @@
-name: Run Gold Backtest
+name: Backtest
 
 on:
   workflow_dispatch:
     inputs:
-      symbol:
-        description: "Symbol (e.g., GC=F)"
-        required: true
-        default: "GC=F"
-      range:
-        description: "Range (e.g., 30d, 60d)"
-        required: true
-        default: "30d"
+      bars:
+        description: 'H1 bars (default 5000 ≈ 200 days)'
+        required: false
+        default: '5000'
+      grade:
+        description: 'Grade filter: A / B / empty=both'
+        required: false
+        default: ''
+      source:
+        description: 'Data source: deriv / yahoo / twelvedata'
+        required: false
+        default: 'deriv'
+      window:
+        description: 'Warmup window (default 600)'
+        required: false
+        default: '600'
+
+permissions:
+  contents: read
 
 jobs:
-  backtest:
+  run:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
         with:
-          python-version: "3.11"
+          fetch-depth: 1
 
-      - name: Install dependencies
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
         run: pip install requests websocket-client
 
       - name: Run backtest
-        run: python3 backtest.py --symbol "${{ inputs.symbol }}" --range "${{ inputs.range }}" --spread 0.30 --slippage 0.10
-        
+        env:
+          PYTHONUNBUFFERED: "1"
+          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
+          BARS: ${{ inputs.bars }}
+          GRADE: ${{ inputs.grade }}
+          SOURCE: ${{ inputs.source }}
+          WINDOW: ${{ inputs.window }}
+        run: |
+          ARGS="--bars $BARS --source $SOURCE --window $WINDOW"
+          if [ -n "$GRADE" ]; then ARGS="$ARGS --grade $GRADE"; fi
+          mkdir -p backtest_reports
+          OUT="backtest_reports/report_$(date -u +%Y%m%d_%H%M%S).txt"
+          python backtest.py $ARGS --csv "${OUT%.txt}.csv" 2>&1 | tee "$OUT"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-report
+          path: backtest_reports/
+          retention-days: 30
+          
