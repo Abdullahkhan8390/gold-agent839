@@ -1,283 +1,212 @@
 #!/usr/bin/env python3
-# backtest.py — Gold Agent technical backtest with TP1/TP2/TP3 + partial-exit comparison
-# Data: Yahoo Finance GC=F hourly, 2 years
-import requests, datetime
+"""
+backtest.py — Bar-by-bar backtester for agent.py SMC logic.
+Conservative same-bar SL/TP handling + spread/slippage cost model.
+"""
 
-UTC = datetime.timezone.utc
-ENTRY_T, STRONG_T = 0.35, 0.60
-STARTING_CAPITAL = 100.0
-RISK_PCT_PER_TRADE = 0.01   # 1% of $100 = $1 risk per trade
-
-
-# ─── DATA ────────────────────────────────────────────────
-def fetch_yahoo(symbol="GC=F", days=730):
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
-    params = {"interval": "1h", "range": f"{days}d"}
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-    r = requests.get(url, params=params, headers=headers, timeout=30)
-    j = r.json()
-    if "chart" not in j or not j["chart"].get("result"):
-        print("yahoo err:", j)
-        return []
-    result = j["chart"]["result"][0]
-    ts = result.get("timestamp", [])
-    q  = result["indicators"]["quote"][0]
-    opens, highs, lows, closes = q["open"], q["high"], q["low"], q["close"]
-    rows = []
-    for i in range(len(ts)):
-        if None in (opens[i], highs[i], lows[i], closes[i]):
-            continue
-        rows.append({"t": int(ts[i]), "o": float(opens[i]),
-                     "h": float(highs[i]), "l": float(lows[i]),
-                     "c": float(closes[i])})
-    print(f"fetched {len(rows)} candles ({symbol}, {days}d)")
-    if rows:
-        s = datetime.datetime.fromtimestamp(rows[0]["t"], UTC).strftime("%Y-%m-%d %H:%M")
-        e = datetime.datetime.fromtimestamp(rows[-1]["t"], UTC).strftime("%Y-%m-%d %H:%M")
-        print(f"range: {s} → {e}")
-    return rows
+import argparse
+from agent import (
+    PIP,
+    KIND_HOLD_HOURS,
+    atr_last,
+    bucketed,
+    build_smc_sig,
+    build_poi_list,
+    detect_bos,
+    fetch_ohlc_yahoo,
+    find_liquidity,
+    find_smc_setups,
+    find_swings,
+    grade_smc,
+    premium_discount,
+    update_trail,
+)
 
 
-# ─── INDICATORS ──────────────────────────────────────────
-def ema_arr(closes, n):
-    k = 2 / (n + 1)
-    e = closes[0]
-    out = [e]
-    for x in closes[1:]:
-        e = x * k + e * (1 - k)
-        out.append(e)
-    return out
+def run_backtest(m5_bars, spread_cost=0.30, slippage_cost=0.10):
+    total_cost = spread_cost + slippage_cost
+    h1_bars = bucketed(m5_bars, 1)
+    h4_bars = bucketed(m5_bars, 4)
 
-
-def rsi_last(v, n=14):
-    if len(v) < n + 1:
-        return 50.0
-    v = v[-(n + 1):]
-    g = l = 0.0
-    for i in range(1, n + 1):
-        d = v[i] - v[i - 1]
-        g += max(d, 0)
-        l += max(-d, 0)
-    if l == 0:
-        return 100.0
-    return 100 - 100 / (1 + g / l)
-
-
-def atr_last(h, l, c, n=14):
-    if len(c) < n + 1:
-        return 0.0
-    trs = [max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1]))
-           for i in range(1, len(c))]
-    trs = trs[-n:]
-    return sum(trs) / len(trs)
-
-
-def score_at(i, e20, e50, e200, closes, highs, lows):
-    price = closes[i]
-    r = rsi_last(closes[i - 14:i + 1])
-    a = atr_last(highs[i - 14:i + 1], lows[i - 14:i + 1], closes[i - 14:i + 1])
-    trend = (0.6 if price > e200[i] else -0.6) + (0.4 if e20[i] > e50[i] else -0.4)
-    if r >= 72:
-        mom = -0.8
-    elif r <= 28:
-        mom = 0.8
-    else:
-        mom = (r - 50) / 35.0
-    total = 0.35 * trend + 0.15 * mom
-    return {"price": price, "e20": e20[i], "atr": a, "total": total}
-
-
-# ─── BACKTEST ────────────────────────────────────────────
-def backtest(rows, hold_max=72):
-    closes = [x["c"] for x in rows]
-    highs  = [x["h"] for x in rows]
-    lows   = [x["l"] for x in rows]
-    e20, e50, e200 = ema_arr(closes, 20), ema_arr(closes, 50), ema_arr(closes, 200)
-
+    open_trade = None
     trades = []
-    i = 210
-    while i < len(rows) - 1:
-        cur  = score_at(i,     e20, e50, e200, closes, highs, lows)
-        prev = score_at(i - 1, e20, e50, e200, closes, highs, lows)
-        d_now = 1 if cur["total"] >= ENTRY_T else (-1 if cur["total"] <= -ENTRY_T else 0)
-        d_old = 1 if prev["total"] >= ENTRY_T else (-1 if prev["total"] <= -ENTRY_T else 0)
-        flip     = d_now != 0 and d_now != d_old
-        strong   = abs(cur["total"]) >= STRONG_T
-        near_ema = abs(cur["price"] - cur["e20"]) <= 0.35 * cur["atr"]
 
-        if not (flip or (strong and near_ema)):
-            i += 1
+    for i in range(120, len(m5_bars)):
+        cur = m5_bars[i]
+        spot = cur["c"]
+        m5_slice = m5_bars[max(0, i - 250) : i + 1]
+        h1_slice = [b for b in h1_bars if b["t"] <= cur["t"]][-300:]
+        h4_slice = [b for b in h4_bars if b["t"] <= cur["t"]][-200:]
+
+        if len(h1_slice) < 30 or len(h4_slice) < 20:
             continue
 
-        price, a = cur["price"], cur["atr"]
-        if a <= 0:
-            i += 1
+        # Manage open trade
+        if open_trade is not None:
+            update_trail(open_trade, spot, m5_slice)
+            side = open_trade["side"]
+            sl = open_trade["sl"]
+            tp = open_trade["tp2"]
+            entry = open_trade["entry"]
+            bars_held = i - open_trade["entry_idx"]
+            max_bars = int(KIND_HOLD_HOURS.get(open_trade["kind"], 8) * 12)
+
+            hit_sl = (cur["l"] <= sl) if side == "LONG" else (cur["h"] >= sl)
+            hit_tp = (cur["h"] >= tp) if side == "LONG" else (cur["l"] <= tp)
+
+            exit_price = None
+            outcome = None
+
+            # Conservative: if both SL and TP touched in same bar, assume SL first
+            if hit_sl and hit_tp:
+                exit_price = sl
+                outcome = "TRAIL_STOP_AMBIG" if open_trade.get("trail_active") else "LOSS_AMBIG"
+            elif hit_sl:
+                exit_price = sl
+                outcome = "TRAIL_STOP" if open_trade.get("trail_active") else "LOSS"
+            elif hit_tp:
+                exit_price = tp
+                outcome = "WIN"
+            elif bars_held >= max_bars:
+                exit_price = spot
+                outcome = "EXPIRED"
+
+            if outcome is not None:
+                raw_move = (exit_price - entry) if side == "LONG" else (entry - exit_price)
+                net_move = raw_move - total_cost
+                pips = net_move / PIP
+                r_mult = net_move / max(open_trade["risk"], 1e-6)
+                trades.append({
+                    "side": side,
+                    "kind": open_trade["kind"],
+                    "outcome": outcome,
+                    "pips": round(pips, 1),
+                    "r": round(r_mult, 2),
+                    "bars_held": bars_held,
+                })
+                open_trade = None
             continue
 
-        if cur["total"] > 0:
-            sl     = min(min(lows[i - 12:i + 1]), price - 1.2 * a)
-            risk   = price - sl
-            tps    = [price + risk * k for k in (1, 2, 3)]
-            side   = "BUY"
-        else:
-            sl     = max(max(highs[i - 12:i + 1]), price + 1.2 * a)
-            risk   = sl - price
-            tps    = [price - risk * k for k in (1, 2, 3)]
-            side   = "SELL"
+        # Look for new entry
+        h4_pois = build_poi_list(h4_slice, "H4")
+        h1_pois = build_poi_list(h1_slice, "H1")
+        h4_liq = find_liquidity(h4_slice, lb=3)
+        h1_liq = find_liquidity(h1_slice, lb=3)
+        m5_liq = find_liquidity(m5_slice, lb=2)
 
-        if risk <= 0:
-            i += 1
-            continue
+        h4_swings = find_swings(h4_slice, lb=3)
+        h1_swings = find_swings(h1_slice, lb=3)
+        h4_range = (
+            (min(s[1] for s in h4_swings[-20:]), max(s[1] for s in h4_swings[-20:]))
+            if len(h4_swings) >= 5
+            else (spot - 50.0, spot + 50.0)
+        )
+        h1_range = (
+            (min(s[1] for s in h1_swings[-20:]), max(s[1] for s in h1_swings[-20:]))
+            if len(h1_swings) >= 5
+            else (spot - 30.0, spot + 30.0)
+        )
 
-        # Walk forward, track MFE (max favorable excursion) before SL/timeout
-        mfe_r  = 0.0
-        exit_i = None
-        exit_px = None
-        result = "TIMEOUT"
-        timeout_r = None
+        h4_atr = atr_last([b["h"] for b in h4_slice], [b["l"] for b in h4_slice], [b["c"] for b in h4_slice], 14)
+        h1_atr = atr_last([b["h"] for b in h1_slice], [b["l"] for b in h1_slice], [b["c"] for b in h1_slice], 14)
+        m5_atr = atr_last([b["h"] for b in m5_slice], [b["l"] for b in m5_slice], [b["c"] for b in m5_slice], 14)
 
-        for j in range(i + 1, min(i + hold_max + 1, len(rows))):
-            row = rows[j]
-            if side == "BUY":
-                if row["l"] <= sl:       # SL hit first (conservative)
-                    exit_i, exit_px, result = j, sl, "SL"
-                    break
-                fav = (row["h"] - price) / risk
-            else:
-                if row["h"] >= sl:
-                    exit_i, exit_px, result = j, sl, "SL"
-                    break
-                fav = (price - row["l"]) / risk
-            if fav > mfe_r:
-                mfe_r = fav
+        setups = find_smc_setups(
+            h4_pois, h1_pois, None, m5_slice, spot, h4_atr, h1_atr, h4_liq, h1_liq, h4_range, h1_range
+        )
+        if not setups:
+            bos = detect_bos(m5_slice, lb=2, lookback=12)
+            if bos:
+                if bos["type"] == "bull":
+                    tp = next((l[1] for l in m5_liq["buy_side"] if l[1] > spot + 1.5 * m5_atr), spot + 2.5 * m5_atr)
+                    setups.append({
+                        "side": "LONG",
+                        "kind": "breakout",
+                        "why": f"M5 BOS above {bos['level']:.2f}",
+                        "sl": spot - max(40 * PIP, 1.0 * m5_atr),
+                        "tp": tp,
+                        "pois": [],
+                        "zone": premium_discount(spot, h4_range[0], h4_range[1]),
+                    })
+                else:
+                    tp = next((l[1] for l in m5_liq["sell_side"] if l[1] < spot - 1.5 * m5_atr), spot - 2.5 * m5_atr)
+                    setups.append({
+                        "side": "SHORT",
+                        "kind": "breakout",
+                        "why": f"M5 BOS below {bos['level']:.2f}",
+                        "sl": spot + max(40 * PIP, 1.0 * m5_atr),
+                        "tp": tp,
+                        "pois": [],
+                        "zone": premium_discount(spot, h4_range[0], h4_range[1]),
+                    })
 
-        if exit_i is None:
-            exit_i  = min(i + hold_max, len(rows) - 1)
-            exit_px = rows[exit_i]["c"]
-            result  = "TIMEOUT"
-            timeout_r = ((exit_px - price) if side == "BUY"
-                         else (price - exit_px)) / risk
+        valid_sigs = []
+        for s in setups:
+            sig = build_smc_sig(s, spot, h4_atr if s["kind"] == "smc" else m5_atr, "BT")
+            if not sig:
+                continue
+            g, sc, _ = grade_smc(sig)
+            if g in ("A", "B"):
+                sig["score"] = sc
+                sig["entry_idx"] = i
+                valid_sigs.append(sig)
 
-        trades.append({
-            "entry_i": i, "exit_i": exit_i, "side": side,
-            "entry": price, "sl": sl, "tps": tps, "risk": risk,
-            "mfe_r": mfe_r, "exit_px": exit_px, "result": result,
-            "timeout_r": timeout_r, "score": cur["total"],
-        })
-        i = exit_i + 1
+        if valid_sigs:
+            valid_sigs.sort(key=lambda x: x["score"], reverse=True)
+            open_trade = valid_sigs[0]
 
     return trades
 
 
-# ─── PnL helpers ─────────────────────────────────────────
-def pnl_tp(trade, tp_level):
-    """Return PnL in R if we had targeted TP{tp_level}"""
-    if trade["mfe_r"] >= tp_level:
-        return float(tp_level)          # TP hit before SL
-    if trade["result"] == "SL":
-        return -1.0                     # SL hit before reaching TP
-    return trade["timeout_r"]           # timeout, mark-to-market
-
-
-def pnl_partial(trade):
-    """1/3 at TP1, 1/3 at TP2, 1/3 at TP3; SL on remaining portions"""
-    if trade["result"] == "TIMEOUT":
-        return trade["timeout_r"]
-    m = trade["mfe_r"]
-    if m >= 3:
-        return (1 + 2 + 3) / 3.0        # +2.00R
-    if m >= 2:
-        return (1 + 2 - 1) / 3.0        # +0.67R
-    if m >= 1:
-        return (1 - 1 - 1) / 3.0        # -0.33R
-    return -1.0                          # SL before TP1
-
-
-def max_dd(pnls):
-    eq = peak = mdd = 0.0
-    for p in pnls:
-        eq += p
-        peak = max(peak, eq)
-        mdd = max(mdd, peak - eq)
-    return mdd
-
-
-def compound(pnls, start=STARTING_CAPITAL, risk_pct=RISK_PCT_PER_TRADE):
-    eq = start
-    for p in pnls:
-        eq *= (1 + risk_pct * p)
-        if eq <= 0:
-            return 0.0
-    return eq
-
-
-# ─── REPORT ──────────────────────────────────────────────
-def report(trades):
-    n = len(trades)
-    if n == 0:
-        print("\n❌ Koi trade nahi")
+def summarize(trades):
+    if not trades:
+        print("No trades generated in backtest window.")
         return
 
-    reached1 = sum(1 for t in trades if t["mfe_r"] >= 1)
-    reached2 = sum(1 for t in trades if t["mfe_r"] >= 2)
-    reached3 = sum(1 for t in trades if t["mfe_r"] >= 3)
-    exact1   = reached1 - reached2
-    exact2   = reached2 - reached3
-    exact3   = reached3
-    stop_only = sum(1 for t in trades if t["result"] == "SL" and t["mfe_r"] < 1)
-    timeout_only = sum(1 for t in trades if t["result"] == "TIMEOUT" and t["mfe_r"] < 1)
+    wins = [t for t in trades if t["outcome"] == "WIN"]
+    losses = [t for t in trades if "LOSS" in t["outcome"] or "TRAIL_STOP" in t["outcome"]]
+    gross_profit = sum(t["pips"] for t in trades if t["pips"] > 0)
+    gross_loss = abs(sum(t["pips"] for t in trades if t["pips"] < 0))
+    net_pips = sum(t["pips"] for t in trades)
+    avg_r = sum(t["r"] for t in trades) / len(trades)
+    pf = (gross_profit / gross_loss) if gross_loss > 0 else float("inf")
 
-    print(f"\n═══ TRADE DISTRIBUTION (n={n}) ═══")
-    print(f"  Reached TP1 (ever):       {reached1:5d}  ({100*reached1/n:5.1f}%)")
-    print(f"  Reached TP2 (ever):       {reached2:5d}  ({100*reached2/n:5.1f}%)")
-    print(f"  Reached TP3 (ever):       {reached3:5d}  ({100*reached3/n:5.1f}%)")
-    print(f"  ─────────────────────────────────────────")
-    print(f"  Exactly TP1 (reversed):   {exact1:5d}  ({100*exact1/n:5.1f}%)")
-    print(f"  Exactly TP2 (reversed):   {exact2:5d}  ({100*exact2/n:5.1f}%)")
-    print(f"  Exactly TP3 (full run):   {exact3:5d}  ({100*exact3/n:5.1f}%)")
-    print(f"  SL only (no TP ever):     {stop_only:5d}  ({100*stop_only/n:5.1f}%)")
-    print(f"  Timeout (no TP):          {timeout_only:5d}  ({100*timeout_only/n:5.1f}%)")
+    # Max drawdown in R
+    cum_r = 0.0
+    peak_r = 0.0
+    max_dd_r = 0.0
+    for t in trades:
+        cum_r += t["r"]
+        if cum_r > peak_r:
+            peak_r = cum_r
+        dd = peak_r - cum_r
+        if dd > max_dd_r:
+            max_dd_r = dd
 
-    variants = []
-    for k in (1, 2, 3):
-        pnls = [pnl_tp(t, k) for t in trades]
-        wins = sum(1 for p in pnls if p > 0)
-        exp  = sum(pnls) / n
-        tot  = sum(pnls)
-        dollar = tot * STARTING_CAPITAL * RISK_PCT_PER_TRADE
-        final  = compound(pnls)
-        variants.append((f"TP{k} exit", wins, exp, tot, dollar, final, pnls))
+    decided = len(wins) + len(losses)
+    win_rate = (len(wins) / decided * 100.0) if decided > 0 else 0.0
 
-    pnls_p = [pnl_partial(t) for t in trades]
-    wins_p = sum(1 for p in pnls_p if p > 0)
-    exp_p  = sum(pnls_p) / n
-    tot_p  = sum(pnls_p)
-    dollar_p = tot_p * STARTING_CAPITAL * RISK_PCT_PER_TRADE
-    final_p  = compound(pnls_p)
-    variants.append(("Partial 1/3s", wins_p, exp_p, tot_p, dollar_p, final_p, pnls_p))
+    print(f"Total trades : {len(trades)}")
+    print(f"Wins / Losses: {len(wins)} / {len(losses)} (Win rate: {win_rate:.1f}%)")
+    print(f"Net pips     : {net_pips:+.1f}")
+    print(f"Profit factor: {pf:.2f}")
+    print(f"Expectancy   : {avg_r:+.2f}R per trade")
+    print(f"Max drawdown : {max_dd_r:.2f}R")
 
-    print(f"\n═══ STRATEGY COMPARISON ═══")
-    print(f"{'Strategy':<14} {'Wins':>5} {'Win%':>6} {'Exp(R)':>8} "
-          f"{'TotalR':>8} {'$ Profit':>10} {'$100→':>8}")
-    print("  " + "─" * 66)
-    for name, wins, exp, tot, dollar, final, _ in variants:
-        print(f"{name:<14} {wins:>5} {100*wins/n:>5.1f}% {exp:>+8.3f} "
-              f"{tot:>+8.2f} {dollar:>+10.2f} {final:>8.2f}")
 
-    print(f"\n  '$ Profit'= flat $1 risk/trade on $100 account (1%)")
-    print(f"  '$100→'   = compounded 1% risk/trade, starting at $100")
+def main():
+    parser = argparse.ArgumentParser(description="Backtest SMC bot on 5m bars")
+    parser.add_argument("--symbol", default="GC=F", help="Yahoo symbol (default: GC=F)")
+    parser.add_argument("--range", dest="rng", default="30d", help="Yahoo range (default: 30d)")
+    parser.add_argument("--spread", type=float, default=0.30, help="Spread cost in price units")
+    parser.add_argument("--slippage", type=float, default=0.10, help="Slippage cost in price units")
+    args = parser.parse_args()
 
-    print(f"\n═══ DRAWDOWNS ═══")
-    for name, _, _, _, _, _, pnls in variants:
-        dd = max_dd(pnls)
-        print(f"  {name:<14} {dd:6.2f}R   (${dd:.2f} on $1 risk per trade)")
+    bars = fetch_ohlc_yahoo("5m", args.rng, symbol=args.symbol, max_bars=5000)
+    print(f"Loaded {len(bars)} bars for {args.symbol} ({args.rng})")
+    trades = run_backtest(bars, spread_cost=args.spread, slippage_cost=args.slippage)
+    summarize(trades)
 
 
 if __name__ == "__main__":
-    rows = fetch_yahoo(days=730)
-    if len(rows) < 300:
-        print(f"Not enough data ({len(rows)} candles)")
-        raise SystemExit(1)
-    trades = backtest(rows)
-    report(trades)
-    
+    main()
