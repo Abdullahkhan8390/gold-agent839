@@ -156,8 +156,7 @@ def print_near_miss_summary():
     if not _NEAR_MISSES:
         print("📋 NEAR-MISS: none — clean pass")
         return
-    print(f"
-📋 NEAR-MISS SUMMARY ({len(_NEAR_MISSES)} unique)")
+    print(f"\n📋 NEAR-MISS SUMMARY ({len(_NEAR_MISSES)} unique)")
     by_stage = defaultdict(list)
     for nm in _NEAR_MISSES:
         by_stage[nm["stage"]].append(nm)
@@ -180,8 +179,7 @@ def format_near_miss_summary(max_per_stage=2, max_stages=5):
         lines.append(f" 🚫 {stage} ({len(items)})")
         for it in items[:max_per_stage]:
             lines.append(f"   · {it['side']} {it['finder']}: {it['reason'][:70]}")
-    return "
-".join(lines)
+    return "\n".join(lines)
 
 
 # ==================== DERIV / DATA ====================
@@ -1023,18 +1021,12 @@ def shadow_log(sig, notes, now):
     try:
         os.makedirs("signals", exist_ok=True)
         fn = f"signals/shadow_{now.strftime('%Y%m%d')}.log"
-        line = (f"
-=== {now.isoformat()} ===
-"
+        line = (f"\n=== {now.isoformat()} ===\n"
                 f"  {sig['side']} @ {sig['entry']:.2f} [{sig.get('grade','?')} "
-                f"score={sig.get('score','?')}]
-"
-                f"  SL {sig['sl']:.2f} · TP {sig['tp1']:.2f}
-"
-                f"  Why: {sig['why']}
-"
-                f"  Notes: {' | '.join(notes) if notes else 'none'}
-")
+                f"score={sig.get('score','?')}]\n"
+                f"  SL {sig['sl']:.2f} · TP {sig['tp1']:.2f}\n"
+                f"  Why: {sig['why']}\n"
+                f"  Notes: {' | '.join(notes) if notes else 'none'}\n")
         with open(fn, "a") as f:
             f.write(line)
     except Exception as e:
@@ -1341,11 +1333,7 @@ def send_tg(text):
         os.makedirs("signals", exist_ok=True)
         fn = f"signals/{datetime.datetime.now(UTC).strftime('%Y%m%d')}.log"
         with open(fn, "a") as f:
-            f.write(f"
-
-=== {datetime.datetime.now(UTC).isoformat()} ===
-{text}
-")
+            f.write(f"\n\n=== {datetime.datetime.now(UTC).isoformat()} ===\n{text}\n")
     except Exception:
         pass
     if not tk: return
