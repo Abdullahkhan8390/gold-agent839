@@ -1,25 +1,19 @@
 #!/usr/bin/env python3
 """
-agent.py v15.0.0 — SMC Engine (HTF POI + LTF MSS + IRL/ERL) — HARDENED
+agent.py v15.1.0 — SMC Engine (HTF POI + LTF MSS + RANGE MODE) — HARDENED
 
-WHAT CHANGED (v14 → v15):
-  - FIX P0-1: POI mitigation → touches/invalidated (close-through only)
-  - FIX P0-2: Deriv per-call retry (global attempt counter removed)
-  - FIX P0-3: SL floor removed → skip if risk/RR out of bounds (return None)
-  - FIX P0-4: Trail BE floor: max(swing, entry + 0.2*risk)
-  - FIX P0-5: detect_bos uses latest swing (not highest) + bars[i].close
-  - FIX P1-6: grade baseline 50 + hard gates + DXY/vol None penalty
-  - FIX P1-7: Breaker zone not inverted; BB/RB/IFVG alive
-  - FIX P1-8: news fail → None (fail-closed)
-  - FIX P1-9: prem/disc hard gate in find_smc_setups
-  - FIX P1-10: M5/M15 sliced to 500 bars (was 5546 → O(n²))
-  - FIX P2-11: Telegram chunking (3900 char) + status check
-  - FIX P2: atomic state save (os.replace)
-  - TUNE: KIND_HOLD_HOURS smc 8→24h, breakout 4→6h
+WHAT CHANGED (v15.0 → v15.1):
+  - FIX P0-3a: MIN SL floor — reject noise-level stops (< 0.5×ATR)
+  - FIX P0-3b: MAX RR cap — cap unreachable TPs at 3.0R
+  - TUNE: TRAIL_TRIGGER_PIPS 50→100, TRAIL_BE_CUSHION 0.20→0.30
+  - FEAT: Stats snapshot included in every signal notification
+  - FEAT: Range mode — ADX < 17 → M15 POI + M15 MSS fallback
+  - FEAT: "smc_range" kind, 12h hold
 
 PHILOSOPHY:
   Price moves IRL→ERL and ERL→IRL.
   HTF defines WHERE (POI). LTF defines WHEN (MSS/BOS).
+  In range (ADX<17): step down to M15 POI + M15 MSS.
 """
 
 import os, json, datetime, requests
@@ -55,7 +49,7 @@ POST_LOSS_COOLDOWN_MIN = 30
 MAX_CONSEC_LOSSES = 3
 CIRCUIT_BREAKER_HOURS = 2
 ABORT_DEDUP_MIN = 60
-KIND_HOLD_HOURS = {"smc": 24, "breakout": 6}
+KIND_HOLD_HOURS = {"smc": 24, "breakout": 6, "smc_range": 12}
 MAX_HOURS_OPEN = 24
 COOLDOWN_HOURS = 1
 
@@ -71,11 +65,12 @@ POI_MIN_AGE_BARS = 3
 
 MAX_SL_PIPS = 250
 MIN_RR = 2.0
-TRAIL_TRIGGER_PIPS = 50
+MAX_RR_CAP = 3.0
+TRAIL_TRIGGER_PIPS = 100
 TRAIL_M5_BARS = 10
-TRAIL_BE_CUSHION = 0.20
+TRAIL_BE_CUSHION = 0.30
 
-STRATEGY_V = "15.0.0"
+STRATEGY_V = "15.1.0"
 
 ADX_CHOP = 17.0
 RSI_EXTREME_HIGH = 82.0
@@ -815,9 +810,10 @@ def premium_discount(price, lo, hi):
     return "equilibrium"
 
 
-def find_smc_setups(h4_pois, h1_pois, m15_bars, m5_bars, spot,
-                    h4_atr, h1_atr, h4_liq, h1_liq, h4_range, h1_range):
-    """FIX P1-9: prem/disc hard gate. FIX P0-1: use .get('invalidated')."""
+def find_smc_setups(h4_pois, h1_pois, m15_pois, m15_bars, m5_bars, spot,
+                    h4_atr, h1_atr, m15_atr, h4_liq, h1_liq, h4_range, h1_range,
+                    adx_val):
+    """v15.1: RANGE MODE — ADX < ADX_CHOP → M15 POI + M15 MSS fallback."""
     out = []
     m5_mss = detect_mss(m5_bars, lb=2, lookback=MSS_LOOKBACK)
     m15_mss = detect_mss(m15_bars, lb=2, lookback=MSS_LOOKBACK)
@@ -834,7 +830,7 @@ def find_smc_setups(h4_pois, h1_pois, m15_bars, m5_bars, spot,
     bias_h4 = premium_discount(spot, h4_range[0], h4_range[1])
     bias_h1 = premium_discount(spot, h1_range[0], h1_range[1])
 
-    # LONG setup
+    # ===== PRIMARY: HTF POI + M5 MSS =====
     if bull_pois and m5_mss and m5_mss["type"] == "bull":
         if bias_h4 == "premium" and bias_h1 == "premium":
             _miss("LONG", "SMC", "premium_block", "both HTF in premium")
@@ -856,7 +852,6 @@ def find_smc_setups(h4_pois, h1_pois, m15_bars, m5_bars, spot,
                 "mss": m5_mss, "zone": bias_h4,
             })
 
-    # SHORT setup
     if bear_pois and m5_mss and m5_mss["type"] == "bear":
         if bias_h4 == "discount" and bias_h1 == "discount":
             _miss("SHORT", "SMC", "discount_block", "both HTF in discount")
@@ -876,6 +871,65 @@ def find_smc_setups(h4_pois, h1_pois, m15_bars, m5_bars, spot,
                         f"+ M5 bear MSS @ {m5_mss['level']:.2f} · zone {bias_h4}"),
                 "sl": sl, "tp": tp, "pois": bear_pois,
                 "mss": m5_mss, "zone": bias_h4,
+            })
+
+    # ===== RANGE MODE: ADX < ADX_CHOP → M15 POI + M15 MSS =====
+    if not out and adx_val < ADX_CHOP and m15_pois and m15_bars:
+        m15_swings = find_swings(m15_bars, 3)
+        if len(m15_swings) >= 5:
+            m15_lo = min(s[1] for s in m15_swings[-20:])
+            m15_hi = max(s[1] for s in m15_swings[-20:])
+            m15_zone = premium_discount(spot, m15_lo, m15_hi)
+        else:
+            m15_zone = "equilibrium"
+
+        tapped_m15 = price_taps_poi(spot, m15_pois, m15_atr)
+        bull_m15 = [p for p in tapped_m15
+                    if p["type"] == "bull" and not p.get("invalidated", False)]
+        bear_m15 = [p for p in tapped_m15
+                    if p["type"] == "bear" and not p.get("invalidated", False)]
+
+        print(f"[range] ADX {adx_val:.0f} < {ADX_CHOP} · "
+              f"M15 POIs tapped={len(tapped_m15)} "
+              f"(bull={len(bull_m15)} bear={len(bear_m15)}) · "
+              f"M15 MSS={'yes' if m15_mss else 'no'} · zone={m15_zone}")
+
+        if bull_m15 and m15_mss and m15_mss["type"] == "bull" and m15_zone != "premium":
+            poi_min = min(p["bottom"] for p in bull_m15)
+            sl = poi_min - 0.3 * m15_atr
+            tp = None
+            for liq in (h4_liq["buy_side"] + h1_liq["buy_side"]):
+                if liq[1] > spot + 1.0 * h4_atr:
+                    tp = liq[1]; break
+            if tp is None:
+                tp = spot + 2.0 * h4_atr
+            out.append({
+                "side": "LONG", "kind": "smc_range",
+                "why": (f"SMC-RANGE LONG: {len(bull_m15)}x M15 bull POI "
+                        f"({','.join(p['kind']+'/'+p['tf'] for p in bull_m15[:3])}) "
+                        f"+ M15 bull MSS @ {m15_mss['level']:.2f} · "
+                        f"ADX {adx_val:.0f} · zone {m15_zone}"),
+                "sl": sl, "tp": tp, "pois": bull_m15,
+                "mss": m15_mss, "zone": m15_zone,
+            })
+
+        if bear_m15 and m15_mss and m15_mss["type"] == "bear" and m15_zone != "discount":
+            poi_max = max(p["top"] for p in bear_m15)
+            sl = poi_max + 0.3 * m15_atr
+            tp = None
+            for liq in (h4_liq["sell_side"] + h1_liq["sell_side"]):
+                if liq[1] < spot - 1.0 * h4_atr:
+                    tp = liq[1]; break
+            if tp is None:
+                tp = spot - 2.0 * h4_atr
+            out.append({
+                "side": "SHORT", "kind": "smc_range",
+                "why": (f"SMC-RANGE SHORT: {len(bear_m15)}x M15 bear POI "
+                        f"({','.join(p['kind']+'/'+p['tf'] for p in bear_m15[:3])}) "
+                        f"+ M15 bear MSS @ {m15_mss['level']:.2f} · "
+                        f"ADX {adx_val:.0f} · zone {m15_zone}"),
+                "sl": sl, "tp": tp, "pois": bear_m15,
+                "mss": m15_mss, "zone": m15_zone,
             })
 
     if not out:
@@ -928,19 +982,38 @@ def find_breakout_setup(m5_bars, spot, m5_atr, m5_liq):
 
 
 def build_smc_sig(setup, spot, atr_val, tf_label):
-    """FIX P0-3: no SL floor. Return None if risk/RR out of bounds."""
+    """v15.1: MIN SL filter (noise) + MAX RR cap (unreachable TP)."""
     side = setup["side"]; entry = spot
     sl = setup["sl"]; tp = setup["tp"]
+    kind = setup.get("kind", "smc")
+
     risk = abs(entry - sl)
     if risk <= 0:
         return None
-    max_sl = MAX_SL_PIPS * PIP
-    if risk > max_sl:
-        return None  # POI too far — skip
+
+    # MAX SL — POI too far
+    if risk > MAX_SL_PIPS * PIP:
+        return None
+
+    # MIN SL — reject noise-level stops
+    min_sl_mult = {"smc": 0.5, "breakout": 0.15, "smc_range": 0.5}.get(kind, 0.3)
+    if risk < min_sl_mult * atr_val:
+        return None
+
     target_dist = abs(tp - entry)
-    if target_dist <= 0 or target_dist / risk < MIN_RR:
-        return None  # no room to move — skip
+    if target_dist <= 0:
+        return None
+
     rr = target_dist / risk
+    if rr < MIN_RR:
+        return None
+
+    # MAX RR — cap unreachable TP at 3.0R
+    if rr > MAX_RR_CAP:
+        adj = MAX_RR_CAP * risk
+        tp = entry + adj * (1 if side == "LONG" else -1)
+        rr = MAX_RR_CAP
+
     return {
         "kind": setup["kind"], "side": side,
         "entry": entry, "sl": sl, "sl_initial": sl,
@@ -962,14 +1035,11 @@ def grade_smc(sig, ctx):
     notes = []
     side = sig["side"]
 
-    # HARD GATE 1: news blackout
     if not ctx.get("news_ok", False):
         return "D", 0, ["❌ news blackout"]
-    # HARD GATE 2: no POI
     poi_count = sig.get("poi_count", 0)
     if poi_count < 1:
         return "D", 0, ["❌ no POI"]
-    # HARD GATE 3: RR
     rr = sig.get("rr", 0)
     if rr < MIN_RR:
         return "D", 0, [f"❌ RR {rr:.1f} < {MIN_RR}"]
@@ -977,13 +1047,11 @@ def grade_smc(sig, ctx):
     score = 50
     zone = sig.get("zone")
 
-    # POI confluence
     if poi_count >= 3:
         score += 15; notes.append(f"✅ {poi_count} POI confluence")
     elif poi_count == 2:
         score += 8; notes.append("✅ 2 POI confluence")
 
-    # Zone alignment
     if side == "LONG" and zone == "discount":
         score += 10; notes.append("✅ Discount zone (LONG)")
     elif side == "LONG" and zone == "premium":
@@ -993,11 +1061,9 @@ def grade_smc(sig, ctx):
     elif side == "SHORT" and zone == "discount":
         score -= 20; notes.append("⚠️ SHORT in discount")
 
-    # RR bonus
     if rr >= 3.0:
         score += 10; notes.append(f"✅ RR {rr:.1f}")
 
-    # DXY
     dxy = ctx.get("dxy_change_4h")
     if dxy is None:
         score -= 10; notes.append("⚠️ DXY unknown")
@@ -1006,7 +1072,6 @@ def grade_smc(sig, ctx):
     elif side == "SHORT" and dxy < -DXY_CONFLICT_PCT:
         score -= 15; notes.append(f"⚠️ DXY {dxy:.2f}% vs SHORT")
 
-    # Volume
     vr = ctx.get("volume_ratio")
     if vr is None:
         score -= 10; notes.append("⚠️ Volume unknown")
@@ -1112,7 +1177,7 @@ def circuit_breaker(st, now):
 
 # ==================== OPEN TRADE MANAGER ====================
 def check_open_signals(st, price, now, m5_bars=None, m15_bars=None):
-    """FIX P0-4: trail BE floor = max(swing, entry + 0.2*risk)."""
+    """FIX P0-4: trail BE floor = max(swing, entry + 0.3*risk)."""
     resolved, still = [], []
     for sig in st["open_signals"]:
         try:
@@ -1129,7 +1194,6 @@ def check_open_signals(st, price, now, m5_bars=None, m15_bars=None):
         expiry_ts = created_ts + max_h * 3600
         expired_now = now.timestamp() >= expiry_ts
 
-        # Trail with BE floor
         if m5_bars and len(m5_bars) >= TRAIL_M5_BARS:
             profit_pips = ((price - entry) if side == "LONG" else (entry - price)) / PIP
             if profit_pips >= TRAIL_TRIGGER_PIPS:
@@ -1154,7 +1218,6 @@ def check_open_signals(st, price, now, m5_bars=None, m15_bars=None):
                         print(f"[trail] {sig.get('id','?')} SHORT SL→{sl:.2f} "
                               f"(BE+, +{profit_pips:.0f}p)")
 
-        # Bar-walk on M5
         hit = None; hit_exit = None
         bars_drive = m5_bars if m5_bars else m15_bars
         bar_secs = M5_BAR_SECONDS if m5_bars else M15_BAR_SECONDS
@@ -1180,7 +1243,6 @@ def check_open_signals(st, price, now, m5_bars=None, m15_bars=None):
                         hit = "TP"; hit_exit = tp; break
                 sig["checked_until_ts"] = bar["t"] + bar_secs
 
-        # Spot check fallback
         if hit is None:
             if side == "LONG":
                 if price <= sl:
@@ -1353,6 +1415,8 @@ def build_heartbeat(st, spot, hh, h4s, dd, news_ok, news_event, news_events,
     zone_emoji = {"premium": "🔴", "discount": "🟢", "equilibrium": "⚪"}.get(zone, "⚪")
     lines.append(f" Zone: {zone_emoji} {zone.upper()}  "
                  f"(range {h4_range[0]:.2f}-{h4_range[1]:.2f})")
+    if adx_val < ADX_CHOP:
+        lines.append(f" 🟡 RANGE MODE active (ADX {adx_val:.0f} < {ADX_CHOP}) — M15 fallback")
     near_pois = [p for p in (h4_pois + h1_pois)
                  if abs((p["top"]+p["bottom"])/2 - spot) < 2 * hh["atr"]]
     if near_pois:
@@ -1437,7 +1501,7 @@ def print_diag(h4_pois, h1_pois, h4_liq, h1_liq, h4_range, h1_range,
 # ==================== MAIN ====================
 def main():
     _NEAR_MISSES.clear()
-    print(f"=== agent.py v{STRATEGY_V} · SMC Engine (POI+MSS+ERL) ===")
+    print(f"=== agent.py v{STRATEGY_V} · SMC Engine (POI+MSS+ERL+RANGE) ===")
     now = datetime.datetime.now(UTC)
     now_pkt = now.astimezone(PKT).strftime("%Y-%m-%d %H:%M PKT")
     if not is_market_open(now):
@@ -1481,6 +1545,7 @@ def main():
     h4_pois = build_poi_list(h4, "H4")
     h1_pois = build_poi_list(h1, "H1")
     d1_pois = build_poi_list(d1, "D1") if d1 and len(d1) > 20 else []
+    m15_pois = build_poi_list(m15, "M15") if m15 and len(m15) > 25 else []
     h4_liq = find_liquidity(h4, lb=3)
     h1_liq = find_liquidity(h1, lb=3)
     m5_liq = find_liquidity(m5, lb=2) if m5 else {"buy_side": [], "sell_side": []}
@@ -1492,7 +1557,6 @@ def main():
     print_diag(h4_pois, h1_pois, h4_liq, h1_liq, h4_range, h1_range,
                m5, m15, spot, h4_atr)
 
-    # FIX P1-8: news fail-closed
     news_events = fetch_news_events()
     if news_events is None:
         news_ok = False
@@ -1520,13 +1584,32 @@ def main():
         ctx = {"news_ok": news_ok, "dxy_change_4h": dxy_change,
                "volume_ratio": volume_ratio}
         smc_setups = find_smc_setups(
-            h4_pois, h1_pois, m15, m5, spot,
-            h4_atr, h1_atr, h4_liq, h1_liq, h4_range, h1_range)
-        print(f"[scan] SMC setups={len(smc_setups)}")
+            h4_pois, h1_pois, m15_pois, m15, m5, spot,
+            h4_atr, h1_atr, m15_atr, h4_liq, h1_liq, h4_range, h1_range,
+            adx_val)
+        print(f"[scan] SMC setups={len(smc_setups)} "
+              f"(ADX {adx_val:.0f} {'< RANGE' if adx_val < ADX_CHOP else '≥ trend'})")
         for s in smc_setups:
-            sig = build_smc_sig(s, spot, h4_atr if s["kind"] == "smc" else m5_atr, "H4/M5")
+            if s["kind"] == "smc":
+                atr_use = h4_atr; tf_lbl = "H4/M5"
+            elif s["kind"] == "smc_range":
+                atr_use = m15_atr; tf_lbl = "M15"
+            else:
+                atr_use = m5_atr; tf_lbl = "M5"
+            sig = build_smc_sig(s, spot, atr_use, tf_lbl)
             if sig is None:
-                _miss(s["side"], "SMC", "sig_reject", "risk/RR out of bounds")
+                reason = "risk/RR out of bounds"
+                rs = abs(spot - s["sl"])
+                if rs <= 0:
+                    reason = f"risk<=0 (SL {s['sl']:.2f})"
+                elif rs > MAX_SL_PIPS * PIP:
+                    reason = f"risk too wide (${rs:.2f})"
+                elif rs < 0.5 * atr_use:
+                    reason = f"noise SL (${rs:.2f} < 0.5×ATR ${atr_use:.2f})"
+                else:
+                    rr0 = abs(s["tp"] - spot) / rs if rs > 0 else 0
+                    reason = f"RR {rr0:.2f} < {MIN_RR}"
+                _miss(s["side"], s["kind"].upper(), "sig_reject", reason)
                 continue
             g, sc, notes = grade_smc(sig, ctx)
             sig["grade"] = g; sig["score"] = sc; sig["filter_notes"] = notes
@@ -1534,7 +1617,7 @@ def main():
             if g in ("A", "B"):
                 cands.append(sig)
             else:
-                _miss(sig["side"], "SMC", f"grade_{g}",
+                _miss(sig["side"], s["kind"].upper(), f"grade_{g}",
                       f"score {sc} — {' | '.join(notes)}")
                 shadow_log(sig, notes, now)
         if not cands:
@@ -1550,7 +1633,7 @@ def main():
                 if g in ("A", "B"):
                     cands.append(sig)
                 else:
-                    _miss(sig["side"], "BOS", f"grade_{g}",
+                    _miss(s["side"], "BOS", f"grade_{g}",
                           f"score {sc} — {' | '.join(notes)}")
 
     to_fire = filter_cooldown(cands, st) if cands else []
@@ -1574,7 +1657,11 @@ def main():
         head = f"🥇 GOLD — {now_pkt}\nSpot: {spot:.2f}"
         bodies = [f"{s['kind'].upper()} [{s.get('grade','?')}]\n"
                   f"{fmt_signal(s, s.get('filter_notes'))}" for s in to_fire]
-        sections.append(f"{head}\n\n" + "\n\n".join(bodies))
+        section = f"{head}\n\n" + "\n\n".join(bodies)
+        stats_snapshot = fmt_stats(st)
+        if stats_snapshot:
+            section += f"\n\n{stats_snapshot}"
+        sections.append(section)
     if resolved:
         sections.append(fmt_prev(resolved))
 
