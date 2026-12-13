@@ -91,3 +91,10 @@
    · SHORT SMC-EARLY: HTF bear POI tapped (3) — awaiting M5 MSS
  🚫 sig_reject (1)
    · LONG BOS: risk/RR out of bounds
+
+
+=== 2026-12-13T23:46:01.755478+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (3) — awaiting M5 MSS
