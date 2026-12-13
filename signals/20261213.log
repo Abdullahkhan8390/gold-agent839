@@ -82,3 +82,12 @@
  Source: TwelveData
 
 🔓 OPEN: 0
+
+
+=== 2026-12-13T23:31:03.150939+00:00 ===
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (2) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (3) — awaiting M5 MSS
+ 🚫 sig_reject (1)
+   · LONG BOS: risk/RR out of bounds
