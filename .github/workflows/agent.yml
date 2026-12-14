@@ -28,12 +28,50 @@ jobs:
 
       - name: Install deps
         run: pip install -q requests websocket-client
+
+      - name: Auto-clean broken duplicate in agent.py
+        run: |
+          echo "── lines 38-50 (before) ──"
+          sed -n '38,50p' agent.py
+          echo "── lines 110-120 (before) ──"
+          sed -n '110,120p' agent.py
+
+          python - <<'EOF'
+          src = open("agent.py", "r").read()
+          lines = src.splitlines(keepends=True)
+
+          fd = [i for i, l in enumerate(lines) if l.startswith("def fetch_deriv(")]
+          bw = [i for i, l in enumerate(lines) if l.startswith("def bias_word(")]
+
+          print(f"fetch_deriv defs at lines: {[i+1 for i in fd]}")
+          print(f"bias_word def at line:     {[i+1 for i in bw]}")
+
+          if len(fd) >= 2 and bw and fd[0] < bw[0]:
+              start, end = fd[0], bw[0]
+              block = "".join(lines[start:end])
+              protected = ["_DERIV_SYMBOL", "_DERIV_GRAN", "_DERIV_CACHE"]
+              if any((p + " =") in block or (p + "=") in block for p in protected):
+                  print("!! Block contains constants — NOT deleting (manual fix needed)")
+              else:
+                  open("agent.py.bak", "w").writelines(lines)
+                  print(f"Deleting lines {start+1}..{end} (broken duplicate)")
+                  print("── first 3 lines of deleted block ──")
+                  print("".join(lines[start:start+3]))
+                  print("── last 3 lines of deleted block ──")
+                  print("".join(lines[end-3:end]))
+                  del lines[start:end]
+                  open("agent.py", "w").writelines(lines)
+                  print(f"Cleaned → new line count: {len(lines)}")
+          else:
+              print("Auto-clean skipped (no duplicate found)")
+          EOF
+
       - name: Syntax check
         run: |
           echo "── _deriv_connect occurrences ──"
           grep -n "_deriv_connect" agent.py || true
-          echo "── function defs ──"
-          grep -n "^def " agent.py || true
+          echo "── fetch_deriv definitions ──"
+          grep -n "^def fetch_deriv" agent.py || true
           python -m py_compile agent.py && echo "agent.py syntax OK"
 
       - name: Run agent via Tor (torsocks)
@@ -129,4 +167,3 @@ jobs:
             git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
             git push
           fi
-          
