@@ -823,3 +823,25 @@ State failed.
 
 🔓 OPEN: 0
  Last signal: none
+
+
+=== 2026-12-14T16:42:59.048534+00:00 ===
+🥇 GOLD — 2026-12-14 21:42 PKT
+Spot: 3665.69
+
+🎯 SMC · BREAKOUT · SHORT · [⚠️ B · 75]
+🔴 SELL @ 3665.69
+ SL: 3667.11 (14p) · TP: 3661.43 (3.0R)
+ Trail: +100p → SL to M5 swing (BE +30%)
+ Hold: 6
+ Why: BOS M5 broke swing low 3665.15 (-0.10ATR)
+ POIs: 
+ Bias: H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ ✅ RR 3.0
+
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (2) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=False b=True c=True f=True
