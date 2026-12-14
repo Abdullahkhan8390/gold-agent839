@@ -684,3 +684,30 @@ State failed.
    · SHORT SMC-EARLY: HTF bear POI tapped (4) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: bias RANGE blocks continuation
+
+
+=== 2026-12-14T14:33:46.639936+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-14 19:31 PKT
+💰 Spot: 3694.67
+
+📊 Market:
+ M15 ATR $9.08 · H1 ATR $16.97 · ADX 21 (weak trend)
+ Bias: H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ 📐 QE HTF (H1): ⚪ RANGE (Dev2 3698.24-3755.10)
+ Zone: ⚪ EQUILIBRIUM (H4 3571.30-3852.46)
+ POIs nearby: 31
+  · H4 FVG BEAR 3682.97-3695.49 (inv)
+  · H4 FVG BULL 3682.97-3696.11 (inv)
+  · H4 FVG BEAR 3716.78-3727.93
+ Liq above: 3716.78
+ Liq below: 3700.47
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: -0.07% (USD flat)
+ Volume: 0.56x (WEAK)
+ Source: TwelveData
+
+🔓 OPEN: 0
+ Last signal: none
