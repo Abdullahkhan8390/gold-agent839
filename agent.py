@@ -195,10 +195,10 @@ def is_market_open(dt=None):
     if wd == 4: return h < FRI_CLOSE_UTC
     return True
 
-
-def fetch_deriv(interval_name, count=500, retries=4):
+def fetch_deriv(interval_name, count=None, retries=4):
+    """Fetch OHLC candles from Deriv. Returns list of dicts or []."""
     if not HAS_WS: return []
-        if not HAS_WS: return []
+    count = count or 5000
     ck = (interval_name, count)
     if ck in _DERIV_CACHE: return _DERIV_CACHE[ck]
     gran = _DERIV_GRAN.get(interval_name)
@@ -208,7 +208,7 @@ def fetch_deriv(interval_name, count=500, retries=4):
     end = int(datetime.datetime.now(UTC).timestamp())
     for attempt in range(retries):
         try:
-            ws = _deriv_connect(url)
+            ws = _deriv_connect(url, timeout=8)
             ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
                                "adjust_start_time": 1, "count": min(count, 5000),
                                "end": end, "granularity": gran, "style": "candles"}))
@@ -231,15 +231,16 @@ def fetch_deriv(interval_name, count=500, retries=4):
         except Exception as e:
             print(f"[deriv] {interval_name} #{attempt+1}/{retries} {type(e).__name__}")
     return []
-  
+
 
 def fetch_deriv_tick():
+    """Latest gold tick from Deriv, or None."""
     if not HAS_WS: return None
     app_id = os.environ.get("DERIV_APP_ID", "1089")
     url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
     end = int(datetime.datetime.now(UTC).timestamp())
     try:
-        ws = _deriv_connect(url)
+        ws = _deriv_connect(url, timeout=8)
         ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
                            "style": "ticks", "count": 1, "end": end}))
         for _ in range(5):
@@ -251,7 +252,7 @@ def fetch_deriv_tick():
         ws.close()
     except Exception: pass
     return None
-
+                             
 
 def fetch_ohlc_yahoo(interval, rng, symbol="GC=F"):
     end = int(datetime.datetime.now(UTC).timestamp())
