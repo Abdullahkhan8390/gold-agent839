@@ -881,3 +881,16 @@ Spot: 3665.29
  🚫 waiting_mss (2)
    · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
    · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
+
+
+=== 2026-12-14T17:16:38.335330+00:00 ===
+📋 Near-Miss (5 unique)
+ 🚫 discount_block (1)
+   · SHORT SMC: both HTF discount
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
+ 🚫 grade_C (1)
+   · SHORT BOS: score 50
+ 🚫 grade_D (1)
+   · SHORT QE-CT: score 40
