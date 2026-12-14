@@ -1,19 +1,15 @@
 #!/usr/bin/env python3
 """
-agent.py v15.1.0 — SMC Engine (HTF POI + LTF MSS + RANGE MODE) — HARDENED
+agent.py v15.2.0 — SMC Engine (HTF POI + LTF MSS + RANGE MODE)
 
-WHAT CHANGED (v15.0 → v15.1):
-  - FIX P0-3a: MIN SL floor — reject noise-level stops (< 0.5×ATR)
-  - FIX P0-3b: MAX RR cap — cap unreachable TPs at 3.0R
-  - TUNE: TRAIL_TRIGGER_PIPS 50→100, TRAIL_BE_CUSHION 0.20→0.30
-  - FEAT: Stats snapshot included in every signal notification
-  - FEAT: Range mode — ADX < 17 → M15 POI + M15 MSS fallback
-  - FEAT: "smc_range" kind, 12h hold
+WHAT CHANGED (v15.1 → v15.2):
+  - FIX: Volume N/A no longer penalizes grade (-10 removed). Missing data ≠ weakness.
+  - FIX: POI width cap (MAX_POI_WIDTH_ATR=2.0, floor $5). Rejects 43-point fake OBs.
+  - FIX: POI_MIN_AGE_BARS now actually applied (was dead constant).
+  - FIX: Deriv retries 2→4 (better resilience on transient fails).
+  - FIX: State-failed abort now shows which TF is missing.
 
-PHILOSOPHY:
-  Price moves IRL→ERL and ERL→IRL.
-  HTF defines WHERE (POI). LTF defines WHEN (MSS/BOS).
-  In range (ADX<17): step down to M15 POI + M15 MSS.
+PHILOSOPHY: HTF POI defines WHERE, LTF MSS defines WHEN.
 """
 
 import os, json, datetime, requests
@@ -66,11 +62,13 @@ POI_MIN_AGE_BARS = 3
 MAX_SL_PIPS = 250
 MIN_RR = 2.0
 MAX_RR_CAP = 3.0
+MAX_POI_WIDTH_ATR = 2.0       # NEW v15.2: cap POI width at 2×ATR
+POI_WIDTH_FLOOR_USD = 5.0     # NEW v15.2: floor — allow up to $5 wide at low vol
 TRAIL_TRIGGER_PIPS = 100
 TRAIL_M5_BARS = 10
 TRAIL_BE_CUSHION = 0.30
 
-STRATEGY_V = "15.1.0"
+STRATEGY_V = "15.2.0"
 
 ADX_CHOP = 17.0
 RSI_EXTREME_HIGH = 82.0
@@ -187,8 +185,8 @@ def is_market_open(dt=None):
     return True
 
 
-def fetch_deriv(interval_name, count=500, retries=2):
-    """Per-call retry. No global counter — one TF failing doesn't starve others."""
+def fetch_deriv(interval_name, count=500, retries=4):
+    """v15.2: retries 2→4 — better resilience on transient Deriv fails."""
     if not HAS_WS:
         return []
     ck = (interval_name, count)
@@ -345,7 +343,6 @@ def derive_core_tfs():
 
 
 def derive_tf(name, min_bars):
-    """Generic TF deriver. name = '5m'|'15m'|'30m'. FIX P1-10: slice to last 500."""
     td_map = {"5m": "5min", "15m": "15min", "30m": "30min"}
     hours = {"5m": 5/60, "15m": 0.25, "30m": 0.5}[name]
     raw = fetch_deriv(name, 500)
@@ -445,7 +442,6 @@ def compute_adx(bars, period=14):
 
 # ==================== FILTERS ====================
 def fetch_news_events():
-    """FIX P1-8: fail-closed. Returns None on failure, [] on legit empty."""
     try:
         r = requests.get("https://nfs.faireconomy.media/ff_calendar_thisweek.json",
                          headers=UA, timeout=10)
@@ -553,11 +549,10 @@ def state(rows, label):
 
 
 # ============================================================
-# ================ SMC ENGINE (THE REAL BRAIN) ================
+# ================ SMC ENGINE ================================
 # ============================================================
 
 def find_swings(bars, lb=SWING_LB):
-    """Fractal swing points. lb bars on each side."""
     out = []
     if not bars or len(bars) < lb * 2 + 1: return out
     for i in range(lb, len(bars) - lb):
@@ -572,7 +567,6 @@ def find_swings(bars, lb=SWING_LB):
 
 
 def find_order_blocks(bars, lookback=OB_LOOKBACK, min_disp_atr=OB_MIN_DISP_ATR):
-    """FIX P0-1: mitigation → touches/invalidated (close-through only)."""
     if not bars or len(bars) < 20: return []
     atr = atr_last([b["h"] for b in bars], [b["l"] for b in bars], [b["c"] for b in bars], 14)
     if atr <= 0: return []
@@ -616,7 +610,6 @@ def find_order_blocks(bars, lookback=OB_LOOKBACK, min_disp_atr=OB_MIN_DISP_ATR):
 
 
 def find_fvgs(bars, lookback=FVG_LOOKBACK):
-    """3-candle fair value gaps. Filled = later bar traded THROUGH the gap."""
     if not bars or len(bars) < 5: return []
     fvgs = []
     start = max(1, len(bars) - lookback)
@@ -638,7 +631,6 @@ def find_fvgs(bars, lookback=FVG_LOOKBACK):
 
 
 def find_ifvgs(bars, fvgs):
-    """Inverse FVGs: filled FVGs → role reversal."""
     out = []
     for f in fvgs:
         if not f["filled"]: continue
@@ -652,7 +644,6 @@ def find_ifvgs(bars, fvgs):
 
 
 def find_breakers(bars, obs):
-    """FIX P1-7: zone stays same (top/bottom not swapped), role flips."""
     out = []
     for ob in obs:
         if not ob.get("invalidated"):
@@ -667,7 +658,6 @@ def find_breakers(bars, obs):
 
 
 def find_rejection_blocks(bars, lookback=40):
-    """Candle with wick > 2× body → rejection area (RB)."""
     if not bars or len(bars) < 5: return []
     atr = atr_last([b["h"] for b in bars], [b["l"] for b in bars], [b["c"] for b in bars], 14)
     if atr <= 0: return []
@@ -689,7 +679,11 @@ def find_rejection_blocks(bars, lookback=40):
 
 
 def build_poi_list(bars, tf_label):
-    """FIX P0-1 & P1-7: use touches/invalidated consistently for ALL POI kinds."""
+    """
+    v15.2 fixes:
+      1. POI width cap — reject zones wider than 2×ATR (floor $5 for low-vol)
+      2. POI_MIN_AGE_BARS applied — fresh POIs no longer tradeable
+    """
     if not bars or len(bars) < 25: return []
     atr = atr_last([b["h"] for b in bars], [b["l"] for b in bars], [b["c"] for b in bars], 14)
     if atr <= 0: return []
@@ -699,39 +693,39 @@ def build_poi_list(bars, tf_label):
     bbs  = find_breakers(bars, obs)
     ifvgs = find_ifvgs(bars, fvgs)
     rbs  = find_rejection_blocks(bars, lookback=min(40, n - 2))
+
     pois = []
+    max_width = max(MAX_POI_WIDTH_ATR * atr, POI_WIDTH_FLOOR_USD)
+    n_now = n
+
+    def _add(kind, typ, top, bottom, idx, t, invalidated, touches=0):
+        width = top - bottom
+        if width <= 0: return
+        if width > max_width: return                      # v15.2: width cap
+        if (n_now - idx) < POI_MIN_AGE_BARS: return       # v15.2: age filter
+        pois.append({"kind": kind, "type": typ,
+                     "top": top, "bottom": bottom,
+                     "idx": idx, "t": t, "tf": tf_label,
+                     "invalidated": invalidated,
+                     "touches": touches, "atr": atr})
+
     for ob in obs:
-        pois.append({"kind": "OB", "type": ob["type"],
-                     "top": ob["top"], "bottom": ob["bottom"],
-                     "idx": ob["idx"], "t": ob["t"], "tf": tf_label,
-                     "invalidated": ob["invalidated"],
-                     "touches": ob.get("touches", 0), "atr": atr})
+        _add("OB", ob["type"], ob["top"], ob["bottom"], ob["idx"], ob["t"],
+             ob["invalidated"], ob.get("touches", 0))
     for f in fvgs:
-        pois.append({"kind": "FVG", "type": f["type"],
-                     "top": f["top"], "bottom": f["bottom"],
-                     "idx": f["idx"], "t": f["t"], "tf": tf_label,
-                     "invalidated": f["filled"],
-                     "touches": 0, "atr": atr})
+        _add("FVG", f["type"], f["top"], f["bottom"], f["idx"], f["t"], f["filled"])
     for b in bbs:
-        pois.append({"kind": b["kind"], "type": b["type"],
-                     "top": b["top"], "bottom": b["bottom"],
-                     "idx": b["idx"], "t": b["t"], "tf": tf_label,
-                     "invalidated": False, "touches": 0, "atr": atr})
+        _add(b["kind"], b["type"], b["top"], b["bottom"], b["idx"], b["t"], False)
     for ifg in ifvgs:
-        pois.append({"kind": ifg["kind"], "type": ifg["type"],
-                     "top": ifg["top"], "bottom": ifg["bottom"],
-                     "idx": ifg["idx"], "t": ifg["t"], "tf": tf_label,
-                     "invalidated": False, "touches": 0, "atr": atr})
+        _add(ifg["kind"], ifg["type"], ifg["top"], ifg["bottom"],
+             ifg["idx"], ifg["t"], False)
     for rb in rbs:
-        pois.append({"kind": rb["kind"], "type": rb["type"],
-                     "top": rb["top"], "bottom": rb["bottom"],
-                     "idx": rb["idx"], "t": rb["t"], "tf": tf_label,
-                     "invalidated": False, "touches": 0, "atr": atr})
+        _add(rb["kind"], rb["type"], rb["top"], rb["bottom"], rb["idx"], rb["t"], False)
+
     return pois
 
 
 def find_liquidity(bars, lb=3, lookback=LIQ_LOOKBACK):
-    """ERL: swing highs (buy-side) above price, swing lows (sell-side) below price."""
     if not bars: return {"buy_side": [], "sell_side": [], "swings": []}
     swings = find_swings(bars, lb)
     price = bars[-1]["c"]
@@ -744,7 +738,6 @@ def find_liquidity(bars, lb=3, lookback=LIQ_LOOKBACK):
 
 
 def detect_mss(bars, lb=2, lookback=MSS_LOOKBACK):
-    """Bullish MSS: last structure was down (high → low) and close > last swing high."""
     if not bars or len(bars) < lookback: return None
     swings = find_swings(bars, lb)
     recent = [s for s in swings if s[0] >= len(bars) - lookback]
@@ -765,7 +758,6 @@ def detect_mss(bars, lb=2, lookback=MSS_LOOKBACK):
 
 
 def detect_bos(bars, lb=3, lookback=10):
-    """FIX P0-5: latest swing (not highest), use bars[i].c, no premature break."""
     if not bars or len(bars) < 10: return None
     swings = find_swings(bars, lb)
     recent = [s for s in swings if s[0] >= len(bars) - lookback]
@@ -813,7 +805,6 @@ def premium_discount(price, lo, hi):
 def find_smc_setups(h4_pois, h1_pois, m15_pois, m15_bars, m5_bars, spot,
                     h4_atr, h1_atr, m15_atr, h4_liq, h1_liq, h4_range, h1_range,
                     adx_val):
-    """v15.1: RANGE MODE — ADX < ADX_CHOP → M15 POI + M15 MSS fallback."""
     out = []
     m5_mss = detect_mss(m5_bars, lb=2, lookback=MSS_LOOKBACK)
     m15_mss = detect_mss(m15_bars, lb=2, lookback=MSS_LOOKBACK)
@@ -830,7 +821,7 @@ def find_smc_setups(h4_pois, h1_pois, m15_pois, m15_bars, m5_bars, spot,
     bias_h4 = premium_discount(spot, h4_range[0], h4_range[1])
     bias_h1 = premium_discount(spot, h1_range[0], h1_range[1])
 
-    # ===== PRIMARY: HTF POI + M5 MSS =====
+    # PRIMARY: HTF POI + M5 MSS
     if bull_pois and m5_mss and m5_mss["type"] == "bull":
         if bias_h4 == "premium" and bias_h1 == "premium":
             _miss("LONG", "SMC", "premium_block", "both HTF in premium")
@@ -873,7 +864,7 @@ def find_smc_setups(h4_pois, h1_pois, m15_pois, m15_bars, m5_bars, spot,
                 "mss": m5_mss, "zone": bias_h4,
             })
 
-    # ===== RANGE MODE: ADX < ADX_CHOP → M15 POI + M15 MSS =====
+    # RANGE MODE: ADX < ADX_CHOP → M15 POI + M15 MSS
     if not out and adx_val < ADX_CHOP and m15_pois and m15_bars:
         m15_swings = find_swings(m15_bars, 3)
         if len(m15_swings) >= 5:
@@ -946,7 +937,6 @@ def find_smc_setups(h4_pois, h1_pois, m15_pois, m15_bars, m5_bars, spot,
 
 
 def find_breakout_setup(m5_bars, spot, m5_atr, m5_liq):
-    """Aggressive BOS breakout."""
     out = []
     bos = detect_bos(m5_bars, lb=3, lookback=10)
     if not bos: return out
@@ -982,20 +972,17 @@ def find_breakout_setup(m5_bars, spot, m5_atr, m5_liq):
 
 
 def build_smc_sig(setup, spot, atr_val, tf_label):
-    """v15.1: MIN SL filter (noise) + MAX RR cap (unreachable TP)."""
     side = setup["side"]; entry = spot
     sl = setup["sl"]; tp = setup["tp"]
-    kind = setup.get("kind", "smc")
 
     risk = abs(entry - sl)
     if risk <= 0:
         return None
 
-    # MAX SL — POI too far
     if risk > MAX_SL_PIPS * PIP:
         return None
 
-    # MIN SL — reject noise-level stops
+    kind = setup.get("kind", "smc")
     min_sl_mult = {"smc": 0.5, "breakout": 0.15, "smc_range": 0.5}.get(kind, 0.3)
     if risk < min_sl_mult * atr_val:
         return None
@@ -1008,7 +995,6 @@ def build_smc_sig(setup, spot, atr_val, tf_label):
     if rr < MIN_RR:
         return None
 
-    # MAX RR — cap unreachable TP at 3.0R
     if rr > MAX_RR_CAP:
         adj = MAX_RR_CAP * risk
         tp = entry + adj * (1 if side == "LONG" else -1)
@@ -1031,7 +1017,10 @@ def build_smc_sig(setup, spot, atr_val, tf_label):
 
 
 def grade_smc(sig, ctx):
-    """FIX P1-6: baseline 50, hard gates, DXY/vol None = penalty."""
+    """
+    v15.2 fix: Volume N/A → NO penalty (missing data ≠ weakness).
+    Real weak volume (<0.5x) still penalized -25.
+    """
     notes = []
     side = sig["side"]
 
@@ -1072,9 +1061,10 @@ def grade_smc(sig, ctx):
     elif side == "SHORT" and dxy < -DXY_CONFLICT_PCT:
         score -= 15; notes.append(f"⚠️ DXY {dxy:.2f}% vs SHORT")
 
+    # v15.2: Volume None → no penalty (was -10)
     vr = ctx.get("volume_ratio")
     if vr is None:
-        score -= 10; notes.append("⚠️ Volume unknown")
+        notes.append("ℹ️ Volume N/A (no penalty)")
     elif vr < 0.5:
         score -= 25; notes.append(f"⚠️ very weak vol {vr}x")
 
@@ -1120,7 +1110,6 @@ def load_state():
 
 
 def save_state(st):
-    """FIX P2: atomic write — power loss won't corrupt state."""
     try:
         tmp = STATE_FILE + ".tmp"
         with open(tmp, "w") as f:
@@ -1177,7 +1166,6 @@ def circuit_breaker(st, now):
 
 # ==================== OPEN TRADE MANAGER ====================
 def check_open_signals(st, price, now, m5_bars=None, m15_bars=None):
-    """FIX P0-4: trail BE floor = max(swing, entry + 0.3*risk)."""
     resolved, still = [], []
     for sig in st["open_signals"]:
         try:
@@ -1371,7 +1359,6 @@ def _chunk(text, n=3900):
 
 
 def send_tg(text):
-    """FIX P2-11: chunk to 3900 chars + log Telegram errors."""
     pairs = [("TG_TOKEN","TG_CHAT"), ("TELEGRAM_TOKEN","TELEGRAM_CHAT_ID"),
              ("TELEGRAM_TOKEN","TELEGRAM_CHAT"), ("TELEGRAM_BOT_TOKEN","TELEGRAM_CHAT_ID"),
              ("TELEGRAM_BOT_TOKEN","CHAT_ID"), ("BOT_TOKEN","CHAT_ID")]
@@ -1511,7 +1498,8 @@ def main():
     h1, h4, d1, core_src = derive_core_tfs()
     if not h1 or not h4 or not d1 or len(h1) < 100 or len(d1) < 10:
         if should_notify_abort(st, "core_fail", now):
-            send_tg("🚨 GOLD ABORT\nCore TFs failed.")
+            send_tg(f"🚨 GOLD ABORT\nCore TFs failed. "
+                    f"H1={len(h1)} H4={len(h4)} D1={len(d1)}")
         save_state(st); return
     last_ts = h1[-1]["t"] + 3600
     if (now.timestamp() - last_ts) / 60 > H1_STALE_MIN:
@@ -1532,8 +1520,13 @@ def main():
     h4s = state(h4, "H4")
     dd = state(d1, "D1")
     if not (hh and h4s and dd):
+        # v15.2: report which TF failed
+        miss = []
+        if not hh: miss.append(f"H1({len(h1)})")
+        if not h4s: miss.append(f"H4({len(h4)})")
+        if not dd: miss.append(f"D1({len(d1)})")
         if should_notify_abort(st, "state_fail", now):
-            send_tg("🚨 GOLD ABORT\nState failed.")
+            send_tg(f"🚨 GOLD ABORT\nState failed: {', '.join(miss)}")
         save_state(st); return
     spot = live_p
     adx_val = compute_adx(h1, 14)
@@ -1617,7 +1610,7 @@ def main():
             if g in ("A", "B"):
                 cands.append(sig)
             else:
-                _miss(sig["side"], s["kind"].upper(), f"grade_{g}",
+                _miss(sig["side"], sig["kind"].upper(), f"grade_{g}",
                       f"score {sc} — {' | '.join(notes)}")
                 shadow_log(sig, notes, now)
         if not cands:
