@@ -937,3 +937,14 @@ Spot: 3665.29
 📊 STATS (Total 1 trades)
  🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
  🏆 Overall: 0W 1L · WR 0% · -14p
+
+
+=== 2026-12-14T18:01:42.684217+00:00 ===
+📋 Near-Miss (4 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=True b=True c=False f=True
+ 🚫 open_cap (1)
+   · — FILTER: already 1 open
