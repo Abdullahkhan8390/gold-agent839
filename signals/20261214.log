@@ -780,3 +780,11 @@ State failed.
    · SHORT SMC-EARLY: HTF bear POI tapped (1) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: SELL fail a=True b=True c=False f=True
+
+
+=== 2026-12-14T16:18:50.366728+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (1)
+   · SHORT SMC-EARLY: HTF bear POI tapped (1) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=False b=True c=True f=False
