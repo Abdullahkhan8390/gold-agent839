@@ -371,3 +371,13 @@ State failed.
    · SHORT SMC-EARLY: HTF bear POI tapped (1) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: bias RANGE blocks continuation
+
+
+=== 2026-12-14T08:16:42.411696+00:00 ===
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (1)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+ 🚫 sig_reject (1)
+   · SHORT BOS: bounds
+ 🚫 reject (1)
+   · — QE-CT: bias RANGE blocks continuation
