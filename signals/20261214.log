@@ -905,3 +905,35 @@ Spot: 3665.29
    · — QE-CT: SELL fail a=True b=True c=False f=True
  🚫 open_cap (1)
    · — FILTER: already 1 open
+
+
+=== 2026-12-14T17:46:32.715058+00:00 ===
+🔓 GOLD — Active
+⏰ 2026-12-14 22:46 PKT
+💰 Spot: 3661.93
+
+📊 Market:
+ M15 ATR $10.12 · H1 ATR $16.82 · ADX 22 (weak trend)
+ Bias: H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ 📐 QE HTF (H1): 🔴 DOWNTREND (close < Dev2l 3694.99)
+ Zone: 🟢 DISCOUNT (H4 3571.30-3852.46)
+ POIs nearby: 20
+  · H4 OB BULL 3642.32-3663.23 (inv)
+  · H4 OB BULL 3646.57-3669.54 (inv)
+  · H4 OB BULL 3642.85-3665.21
+ Liq above: 3716.78
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: +0.07% (USD flat)
+ Volume: 1.06x (NORMAL)
+ Source: TwelveData
+
+🔓 OPEN (1)
+ · 📐 🔴 SHORT @ 3665.29 [B] · 86p
+   SL 3673.88 · TP 3639.49 · Now +34p
+ Last signal: QE SHORT @ 3665.29 (open)
+
+📊 STATS (Total 1 trades)
+ 🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
+ 🏆 Overall: 0W 1L · WR 0% · -14p
