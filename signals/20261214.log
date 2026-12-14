@@ -639,3 +639,12 @@ State failed.
 
 🔓 OPEN: 0
  Last signal: none
+
+
+=== 2026-12-14T13:32:02.592496+00:00 ===
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (4) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: bias RANGE blocks continuation
