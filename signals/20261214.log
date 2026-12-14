@@ -774,12 +774,9 @@ State failed.
    · — QE-CT: SELL fail a=True b=True c=True f=False
 
 
-=== 2026-12-14T16:03:31.559319+00:00 ===
-📋 Near-Miss (4 unique)
- 🚫 waiting_mss (2)
-   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+=== 2026-12-14T16:07:05.086008+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (1)
    · SHORT SMC-EARLY: HTF bear POI tapped (1) — awaiting M5 MSS
- 🚫 grade_D (1)
-   · SHORT BOS: score 0
  🚫 reject (1)
    · — QE-CT: SELL fail a=True b=True c=False f=True
