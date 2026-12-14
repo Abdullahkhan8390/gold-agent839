@@ -62,3 +62,28 @@ State failed.
  🚫 waiting_mss (2)
    · LONG SMC-EARLY: HTF bull POI tapped (4) — awaiting M5 MSS
    · SHORT SMC-EARLY: HTF bear POI tapped (3) — awaiting M5 MSS
+
+
+=== 2026-12-14T01:45:59.534437+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-14 06:45 PKT
+💰 Spot: 3722.32
+
+📊 Market:
+ H1 ATR $2.74 · ADX 18 (chop, no trend)
+ Bias: H1 BULLISH +1.00 · H4 bearish -0.33 · D1 bearish -0.33
+ Zone: ⚪ EQUILIBRIUM  (range 3571.30-3852.46)
+ POIs nearby: 11
+  · H4 OB BEAR 3696.11-3739.52
+  · H4 FVG BEAR 3703.16-3730.51 (invalidated)
+  · H4 IFVG BULL 3703.16-3730.51
+ Liquidity above: 3739.52
+ Liquidity below: 3729.73
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: +0.04% (USD flat)
+ Volume: N/A
+ Source: TwelveData
+
+🔓 OPEN: 0
