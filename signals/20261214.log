@@ -93,3 +93,9 @@ State failed.
 📋 Near-Miss (1 unique)
  🚫 sig_reject (1)
    · SHORT SMC: risk too wide ($28.37)
+
+
+=== 2026-12-14T02:16:00.550353+00:00 ===
+📋 Near-Miss (1 unique)
+ 🚫 sig_reject (1)
+   · SHORT SMC: risk too wide ($26.99)
