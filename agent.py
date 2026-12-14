@@ -27,14 +27,15 @@ try:
 except ImportError:
     HAS_WS = False
     print("[deriv] websocket-client not installed — pip install websocket-client")
-def _deriv_connect(url, timeout=8):
-    """Deriv WS connect. USE_TOR=1 -> socks5h via 127.0.0.1:9050."""
+def _deriv_connect(url, timeout=15):
+    """Deriv WS connect. USE_TOR=1 -> socks5 via 127.0.0.1:9050."""
     kw = {"timeout": timeout, "origin": "https://app.deriv.com"}
     if os.environ.get("USE_TOR", "0") == "1":
         kw.update({"http_proxy_host": "127.0.0.1",
                    "http_proxy_port": 9050,
-                   "proxy_type": "socks5h"})
+                   "proxy_type": "socks5"})
     return ws_client.create_connection(url, **kw)
+  
   def _deriv_connect(url, timeout=15):
     """Deriv WS connect. USE_TOR=1 -> socks5 via 127.0.0.1:9050."""
     kw = {"timeout": timeout, "origin": "https://app.deriv.com"}
