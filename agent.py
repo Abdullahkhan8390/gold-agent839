@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 """
-agent.py v16.0.0 — Dual Engine (SMC + Quad Envelope)
+agent.py v16.0.1 — Dual Engine (SMC + Quad Envelope)
 
-WHAT'S NEW (v15.2 -> v16.0):
-  - QE Engine: Quad Envelope (SMMA50 + Dev 0.423/0.763/0.783/0.823) on M15
-  - 3 QE signals: Pullback (Dev2 touch + close), Fade (Dev4 rejection wick),
-    Continuation (2 closes beyond Dev3+$4 buffer, body <1.8ATR, wick <30%,
-    news-filtered)
-  - HTF bias via H1 QE (close vs Dev2)
-  - Confluence merge: same-side SMC+QE -> one `BOTH` signal (+15 score)
-  - Per-system stats: SMC, QE, BOTH, Overall — tracked independently
-  - Alert body shows SL/TP, system, type, news status
-  - Heartbeat shows QE HTF bias, M15 ATR, last signal
+v16.0.1 PATCHES (from 16.0.0):
+  - detect_mss: widen MSS window 1 bar -> last 3 closed bars (miss fix)
+  - qe_continuation_signal: fix `f` gate — was `high < l3 - 2` (impossible),
+    now `high < l3 + buffer`; mirror for UPTREND
+  - grade_smc: `breakout` (BOS) starts score=65, no POI + RR prereq (was D/0)
+  - SKIP_DERIV=1 env → skip Deriv WS entirely (CI can't reach it, saves ~100s)
 
 PHILOSOPHY:
   SMC = structure (HTF POI + LTF MSS). QE = envelope pullbacks/fades/breakouts.
@@ -37,7 +33,7 @@ def _deriv_connect(url, timeout=8):
                    "proxy_type": "socks5h"})
     return ws_client.create_connection(url, **kw)
 
-    
+
 UTC = datetime.timezone.utc
 PKT = datetime.timezone(datetime.timedelta(hours=5))
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
@@ -98,7 +94,7 @@ QE_ENABLE_FADE = True
 QE_ENABLE_CONTINUATION = True
 QE_MIN_SL_ATR = 0.30
 
-STRATEGY_V = "16.0.0"
+STRATEGY_V = "16.0.1"
 ADX_CHOP = 17.0
 D1_VETO_THRESHOLD = 0.5
 
@@ -195,6 +191,7 @@ def is_market_open(dt=None):
 
 def fetch_deriv(interval_name, count=None, retries=4):
     """Fetch OHLC candles from Deriv. Returns list of dicts or []."""
+    if os.environ.get("SKIP_DERIV", "0") == "1": return []
     if not HAS_WS: return []
     count = count or 5000
     ck = (interval_name, count)
@@ -233,6 +230,7 @@ def fetch_deriv(interval_name, count=None, retries=4):
 
 def fetch_deriv_tick():
     """Latest gold tick from Deriv, or None."""
+    if os.environ.get("SKIP_DERIV", "0") == "1": return None
     if not HAS_WS: return None
     app_id = os.environ.get("DERIV_APP_ID", "1089")
     url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
@@ -250,7 +248,7 @@ def fetch_deriv_tick():
         ws.close()
     except Exception: pass
     return None
-                             
+
 
 def fetch_ohlc_yahoo(interval, rng, symbol="GC=F"):
     end = int(datetime.datetime.now(UTC).timestamp())
@@ -560,6 +558,11 @@ def qe_continuation_signal(m15_env, htf_bias, m15_atr, now, news_events,
     News Filter prevents false breakouts: requires 2 closes beyond band + buffer,
     normal ATR body, and low wick. Do not use continuation signals during
     high-impact news. Fades are safer then.
+
+    v16.0.1 FIX: `f` gate was `high < l3 - buffer/2` (impossible for a DOWN bar
+    that closed below l3-4 — its high sits above l3 because it started there).
+    Now `high < l3 + buffer` = "no big reversal wick back above the line".
+    Mirror for UPTREND. This unblocks the QE-CT SELL fail (a,b,c=True, f=False).
     """
     if len(m15_env) < 3: return None, "need 3 bars"
     if m15_atr <= 0: return None, "ATR=0"
@@ -583,7 +586,7 @@ def qe_continuation_signal(m15_env, htf_bias, m15_atr, now, news_events,
              b2["c"] < b2["l3"] - breakout_buffer)
         bb = body1 < max_body_atr * m15_atr
         c = lw_pct < wick_max_pct
-        f = b1["h"] < b1["l3"] - breakout_buffer / 2
+        f = b1["h"] < b1["l3"] + breakout_buffer        # v16.0.1 FIX
         if a and bb and c and f:
             return {"side": "SHORT", "qe_type": "continuation",
                     "entry": b1["c"],
@@ -598,7 +601,7 @@ def qe_continuation_signal(m15_env, htf_bias, m15_atr, now, news_events,
              b2["c"] > b2["u3"] + breakout_buffer)
         bb = body1 < max_body_atr * m15_atr
         c = uw_pct < wick_max_pct
-        f = b1["l"] > b1["u3"] + breakout_buffer / 2
+        f = b1["l"] > b1["u3"] - breakout_buffer        # v16.0.1 FIX
         if a and bb and c and f:
             return {"side": "LONG", "qe_type": "continuation",
                     "entry": b1["c"],
@@ -912,6 +915,11 @@ def find_liquidity(bars, lb=3, lookback=LIQ_LOOKBACK):
 
 
 def detect_mss(bars, lb=2, lookback=MSS_LOOKBACK):
+    """
+    v16.0.1 FIX: widen MSS confirmation window from 1 bar to last 3 CLOSED bars.
+    With 15-min cron polling, a single-bar check almost always misses the MSS
+    (the break bar closed 15+ min ago and price moved on). 3-bar window = 15 min.
+    """
     if not bars or len(bars) < lookback: return None
     swings = find_swings(bars, lb)
     recent = [s for s in swings if s[0] >= len(bars) - lookback]
@@ -921,12 +929,12 @@ def detect_mss(bars, lb=2, lookback=MSS_LOOKBACK):
     if not highs or not lows: return None
     lh = max(highs, key=lambda s: s[0])
     ll = max(lows, key=lambda s: s[0])
-    close = bars[-1]["c"]
+    recent_closes = [b["c"] for b in bars[-3:]]        # v16.0.1 FIX
     if lh[0] > ll[0]:
-        if close > lh[1]:
+        if any(c > lh[1] for c in recent_closes):
             return {"type": "bull", "level": lh[1], "idx": lh[0]}
     else:
-        if close < ll[1]:
+        if any(c < ll[1] for c in recent_closes):
             return {"type": "bear", "level": ll[1], "idx": ll[0]}
     return None
 
@@ -1100,11 +1108,12 @@ def grade_smc(sig, ctx):
     notes = []
     if not ctx.get("news_ok", False):
         return "D", 0, ["❌ news blackout"]
-    if sig.get("poi_count", 0) < 1:
+    kind = sig.get("kind", "smc")
+    score = 65 if kind == "breakout" else 50
+    if kind != "breakout" and sig.get("poi_count", 0) < 1:
         return "D", 0, ["❌ no POI"]
     if sig.get("rr", 0) < MIN_RR:
         return "D", 0, [f"❌ RR {sig.get('rr',0):.1f}"]
-    score = 50
     side = sig["side"]; zone = sig.get("zone")
     poi_count = sig.get("poi_count", 0)
     if poi_count >= 3: score += 15; notes.append(f"✅ {poi_count} POI")
@@ -1861,19 +1870,3 @@ def find_breakout_setup_safe(m5_bars, spot, m5_atr, m5_liq):
 
 if __name__ == "__main__":
     main()
-# temp diagnostic — baad me delete karo
-if __name__ == "__main__" and os.environ.get("DERIV_DIAG") == "1":
-    import websocket as _w
-    u = "wss://ws.derivws.com/websockets/v3?app_id=1089"
-    for label, kw in [
-        ("plain", {}),
-        ("origin", {"origin": "https://app.deriv.com"}),
-        ("suppress", {"suppress_origin": True}),
-    ]:
-        try:
-            _w.create_connection(u, timeout=8, **kw).close()
-            print(f"✅ {label} OK")
-        except Exception as e:
-            print(f"❌ {label} {type(e).__name__}")
-    raise SystemExit(0)
-      
