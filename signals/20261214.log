@@ -138,3 +138,10 @@ State failed.
  Source: TwelveData
 
 🔓 OPEN: 0
+
+
+=== 2026-12-14T03:16:01.602606+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (4) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (5) — awaiting M5 MSS
