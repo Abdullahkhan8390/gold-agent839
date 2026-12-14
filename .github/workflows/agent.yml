@@ -43,16 +43,37 @@ jobs:
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y tor
+          sudo apt-get install -y tor torsocks
           tor --SocksPort 9050 --DataDirectory /tmp/tor-data > /tmp/tor.log 2>&1 &
-          echo "Waiting for Tor SOCKS5..."
-          for i in $(seq 1 30); do
-            if (echo > /dev/tcp/127.0.0.1/9050) >/dev/null 2>&1; then
-              echo "Tor ready after ${i}s"
+          echo "Waiting for Tor bootstrap..."
+          for i in $(seq 1 60); do
+            if grep -q "Bootstrapped 100%" /tmp/tor.log 2>/dev/null; then
+              echo "Tor bootstrapped after ${i}s"
               break
             fi
             sleep 1
           done
+          if ! grep -q "Bootstrapped 100%" /tmp/tor.log 2>/dev/null; then
+            echo "Tor bootstrap FAILED — tail:"
+            tail -20 /tmp/tor.log
+          fi
+
+          echo "── WS probe via Tor ──"
+          python - <<'EOF'
+          import websocket
+          try:
+              ws = websocket.create_connection(
+                  "wss://ws.derivws.com/websockets/v3?app_id=1089",
+                  timeout=20, origin="https://app.deriv.com",
+                  http_proxy_host="127.0.0.1", http_proxy_port=9050,
+                  proxy_type="socks5")
+              ws.send('{"ping":1}')
+              print("WS PROBE OK:", ws.recv()[:120])
+              ws.close()
+          except Exception as e:
+              print("WS PROBE FAIL:", type(e).__name__, e)
+          EOF
+
           python agent.py
 
       - name: Persist state
