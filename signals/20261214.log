@@ -145,3 +145,9 @@ State failed.
  🚫 waiting_mss (2)
    · LONG SMC-EARLY: HTF bull POI tapped (4) — awaiting M5 MSS
    · SHORT SMC-EARLY: HTF bear POI tapped (5) — awaiting M5 MSS
+
+
+=== 2026-12-14T03:31:07.997177+00:00 ===
+📋 Near-Miss (1 unique)
+ 🚫 sig_reject (1)
+   · SHORT SMC: risk too wide ($35.84)
