@@ -55,3 +55,10 @@ State failed.
  🚫 waiting_mss (2)
    · LONG SMC-EARLY: HTF bull POI tapped (5) — awaiting M5 MSS
    · SHORT SMC-EARLY: HTF bear POI tapped (4) — awaiting M5 MSS
+
+
+=== 2026-12-14T01:31:03.356292+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (4) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (3) — awaiting M5 MSS
