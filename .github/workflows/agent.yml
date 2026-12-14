@@ -27,11 +27,14 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install requests websocket-client PySocks
+        run: |
+          pip install -q requests websocket-client PySocks
+          python -c "import socks, websocket; print('deps OK')"
 
       - name: Run agent via Tor
         env:
           PYTHONUNBUFFERED: "1"
+          PYTHONPATH: "."
           USE_TOR: "1"
           DERIV_APP_ID: ${{ secrets.DERIV_APP_ID || '1089' }}
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
@@ -42,25 +45,38 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
         run: |
+          pip install -q PySocks
+          python -c "import socks; print('PySocks OK')"
+
           sudo apt-get update -qq
           sudo apt-get install -y tor torsocks
+          sudo systemctl stop tor 2>/dev/null || true
+          sudo pkill -x tor 2>/dev/null || true
+          sleep 2
+
+          rm -rf /tmp/tor-data
+          mkdir -p /tmp/tor-data
+          chmod 700 /tmp/tor-data
           tor --SocksPort 9050 --DataDirectory /tmp/tor-data > /tmp/tor.log 2>&1 &
+
           echo "Waiting for Tor bootstrap..."
+          OK=0
           for i in $(seq 1 60); do
             if grep -q "Bootstrapped 100%" /tmp/tor.log 2>/dev/null; then
               echo "Tor bootstrapped after ${i}s"
+              OK=1
               break
             fi
             sleep 1
           done
-          if ! grep -q "Bootstrapped 100%" /tmp/tor.log 2>/dev/null; then
-            echo "Tor bootstrap FAILED — tail:"
+          if [ "$OK" = "0" ]; then
+            echo "Tor bootstrap FAILED - tail:"
             tail -20 /tmp/tor.log
           fi
 
           echo "── WS probe via Tor ──"
-          python - <<'EOF'
-          import websocket
+          if python - <<'EOF'
+          import sys, websocket
           try:
               ws = websocket.create_connection(
                   "wss://ws.derivws.com/websockets/v3?app_id=1089",
@@ -72,9 +88,15 @@ jobs:
               ws.close()
           except Exception as e:
               print("WS PROBE FAIL:", type(e).__name__, e)
+              sys.exit(1)
           EOF
-
-          python agent.py
+          then
+            echo "→ Tor works, running agent via Tor"
+            PYTHONPATH="$PWD" USE_TOR=1 python agent.py
+          else
+            echo "→ Tor unusable, running direct (TD fallback)"
+            PYTHONPATH="$PWD" USE_TOR=0 python agent.py
+          fi
 
       - name: Persist state
         run: |
