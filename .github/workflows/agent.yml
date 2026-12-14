@@ -29,54 +29,16 @@ jobs:
       - name: Install deps
         run: pip install -q requests websocket-client
 
-      - name: Auto-clean broken duplicate in agent.py
-        run: |
-          echo "── lines 38-50 (before) ──"
-          sed -n '38,50p' agent.py
-          echo "── lines 110-120 (before) ──"
-          sed -n '110,120p' agent.py
-
-          python - <<'EOF'
-          src = open("agent.py", "r").read()
-          lines = src.splitlines(keepends=True)
-
-          fd = [i for i, l in enumerate(lines) if l.startswith("def fetch_deriv(")]
-          bw = [i for i, l in enumerate(lines) if l.startswith("def bias_word(")]
-
-          print(f"fetch_deriv defs at lines: {[i+1 for i in fd]}")
-          print(f"bias_word def at line:     {[i+1 for i in bw]}")
-
-          if len(fd) >= 2 and bw and fd[0] < bw[0]:
-              start, end = fd[0], bw[0]
-              block = "".join(lines[start:end])
-              protected = ["_DERIV_SYMBOL", "_DERIV_GRAN", "_DERIV_CACHE"]
-              if any((p + " =") in block or (p + "=") in block for p in protected):
-                  print("!! Block contains constants — NOT deleting (manual fix needed)")
-              else:
-                  open("agent.py.bak", "w").writelines(lines)
-                  print(f"Deleting lines {start+1}..{end} (broken duplicate)")
-                  print("── first 3 lines of deleted block ──")
-                  print("".join(lines[start:start+3]))
-                  print("── last 3 lines of deleted block ──")
-                  print("".join(lines[end-3:end]))
-                  del lines[start:end]
-                  open("agent.py", "w").writelines(lines)
-                  print(f"Cleaned → new line count: {len(lines)}")
-          else:
-              print("Auto-clean skipped (no duplicate found)")
-          EOF
-
       - name: Syntax check
         run: |
-          echo "── _deriv_connect occurrences ──"
-          grep -n "_deriv_connect" agent.py || true
-          echo "── fetch_deriv definitions ──"
+          grep -n "^def _deriv_connect" agent.py || true
           grep -n "^def fetch_deriv" agent.py || true
           python -m py_compile agent.py && echo "agent.py syntax OK"
 
-      - name: Run agent via Tor (torsocks)
+      - name: Run agent
         env:
           PYTHONUNBUFFERED: "1"
+          PYTHONPATH: ${{ github.workspace }}
           USE_TOR: "0"
           DERIV_APP_ID: ${{ secrets.DERIV_APP_ID || '1089' }}
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
@@ -87,6 +49,30 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
         run: |
+          cat > /tmp/probe.py <<'PY'
+          import sys, websocket
+          ok = False
+          for host in ["wss://ws.derivws.com/websockets/v3?app_id=1089",
+                       "wss://ws.binaryws.com/websockets/v3?app_id=1089"]:
+              try:
+                  ws = websocket.create_connection(host, timeout=25,
+                                                   origin="https://app.deriv.com")
+                  ws.send('{"ping":1}')
+                  print("OK  ", host.split('/')[2], ws.recv()[:80])
+                  ws.close(); ok = True; break
+              except Exception as e:
+                  print("FAIL", host.split('/')[2], type(e).__name__, str(e)[:90])
+          sys.exit(0 if ok else 1)
+          PY
+
+          echo "── probe: direct ──"
+          if python /tmp/probe.py; then
+            echo "→ direct OK — running agent directly"
+            python agent.py
+            exit 0
+          fi
+
+          echo "── start Tor ──"
           sudo apt-get update -qq
           sudo apt-get install -y tor torsocks
           sudo systemctl stop tor 2>/dev/null || true
@@ -94,41 +80,23 @@ jobs:
           sleep 2
           rm -rf /tmp/tor-data && mkdir -p /tmp/tor-data && chmod 700 /tmp/tor-data
           tor --SocksPort 9050 --DataDirectory /tmp/tor-data > /tmp/tor.log 2>&1 &
-
-          echo "Waiting for Tor bootstrap..."
           OK=0
           for i in $(seq 1 60); do
             if grep -q "Bootstrapped 100%" /tmp/tor.log 2>/dev/null; then
-              echo "Tor bootstrapped after ${i}s"
-              OK=1
-              break
+              echo "Tor bootstrapped after ${i}s"; OK=1; break
             fi
             sleep 1
           done
           if [ "$OK" = "0" ]; then
-            echo "Tor bootstrap FAILED — tail:"
-            tail -15 /tmp/tor.log
+            echo "Tor bootstrap FAILED"; tail -15 /tmp/tor.log
           fi
 
-          echo "── WS probe via torsocks ──"
-          if torsocks python - <<'EOF'
-          import sys, websocket
-          try:
-              ws = websocket.create_connection(
-                  "wss://ws.derivws.com/websockets/v3?app_id=1089",
-                  timeout=20, origin="https://app.deriv.com")
-              ws.send('{"ping":1}')
-              print("WS PROBE OK:", ws.recv()[:120])
-              ws.close()
-          except Exception as e:
-              print("WS PROBE FAIL:", type(e).__name__, e)
-              sys.exit(1)
-          EOF
-          then
+          echo "── probe: via torsocks ──"
+          if torsocks python /tmp/probe.py; then
             echo "→ Tor OK — running agent through torsocks"
             torsocks python agent.py
           else
-            echo "→ Tor unusable — running direct (TwelveData fallback)"
+            echo "→ Deriv unreachable — running direct (TwelveData path)"
             python agent.py
           fi
 
@@ -167,3 +135,4 @@ jobs:
             git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
             git push
           fi
+          
