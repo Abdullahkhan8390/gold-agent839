@@ -20,22 +20,25 @@ PHILOSOPHY:
 
 import os, json, datetime, requests
 from collections import defaultdict
-
 try:
     import websocket as ws_client
     HAS_WS = True
 except ImportError:
     HAS_WS = False
     print("[deriv] websocket-client not installed — pip install websocket-client")
-  
-  def _deriv_connect(url, timeout=15):
-    """Deriv WS connect. USE_TOR=1 -> socks5 via 127.0.0.1:9050."""
+
+
+def _deriv_connect(url, timeout=8):
+    """Deriv WS connect. USE_TOR=1 -> socks5h via 127.0.0.1:9050."""
     kw = {"timeout": timeout, "origin": "https://app.deriv.com"}
     if os.environ.get("USE_TOR", "0") == "1":
         kw.update({"http_proxy_host": "127.0.0.1",
                    "http_proxy_port": 9050,
-                   "proxy_type": "socks5"})
+                   "proxy_type": "socks5h"})
     return ws_client.create_connection(url, **kw)
+
+
+def fetch_deriv(interval_name, count=None, retries=4):
     
 UTC = datetime.timezone.utc
 PKT = datetime.timezone(datetime.timedelta(hours=5))
