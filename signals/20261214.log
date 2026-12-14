@@ -1113,3 +1113,12 @@ Spot: 3665.29
    · SHORT BOS: score 40
  🚫 reject (1)
    · — QE-CT: SELL fail a=False b=True c=True f=False
+
+
+=== 2026-12-14T21:16:41.759343+00:00 ===
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=False b=True c=False f=True
