@@ -41,3 +41,10 @@
 === 2026-12-14T00:46:25.990562+00:00 ===
 🚨 GOLD ABORT
 State failed.
+
+
+=== 2026-12-14T01:01:10.266964+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (3) — awaiting M5 MSS
