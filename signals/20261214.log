@@ -512,3 +512,11 @@ State failed.
 
 🔓 OPEN: 0
  Last signal: none
+
+
+=== 2026-12-14T10:46:32.567828+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (1)
+   · LONG SMC-EARLY: HTF bull POI tapped (2) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=True b=True c=False f=True
