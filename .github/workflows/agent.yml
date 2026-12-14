@@ -27,42 +27,43 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install requests websocket-client
+        run: pip install requests websocket-client PySocks
+
       - name: Run agent via Tor
+        env:
+          PYTHONUNBUFFERED: "1"
+          USE_TOR: "1"
+          DERIV_APP_ID: ${{ secrets.DERIV_APP_ID || '1089' }}
+          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y tor
-          tor --SocksPort 9050 --DataDirectory /tmp/tor-data &
-          sleep 10
+          tor --SocksPort 9050 --DataDirectory /tmp/tor-data > /tmp/tor.log 2>&1 &
+          echo "Waiting for Tor SOCKS5..."
+          for i in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/9050) >/dev/null 2>&1; then
+              echo "Tor ready after ${i}s"
+              break
+            fi
+            sleep 1
+          done
           python agent.py
-        env:
-          USE_TOR: "1"
-          TG_TOKEN: ${{ secrets.TG_TOKEN }}
-          TG_CHAT: ${{ secrets.TG_CHAT }}
-          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
-          
-      - name: Run bot
-        
-        env:
-          PYTHONUNBUFFERED: "1"
-          DERIV_APP_ID: ${{ secrets.DERIV_APP_ID }}
-          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
-        run: python agent.py
 
       - name: Persist state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Back up generated files (survive reset)
           mkdir -p /tmp/backup
           if [ -f signal_state.json ]; then cp signal_state.json /tmp/backup/; fi
           if [ -d signals ]; then cp -r signals /tmp/backup/; fi
 
-          # Nothing was generated → nothing to persist
           if [ ! -f /tmp/backup/signal_state.json ]; then
             echo "No state file generated"
             exit 0
