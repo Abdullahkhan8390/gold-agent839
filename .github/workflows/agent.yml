@@ -27,15 +27,15 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: |
-          pip install -q requests websocket-client PySocks
-          python -c "import socks, websocket; print('deps OK')"
+        run: pip install -q requests websocket-client
 
-      - name: Run agent via Tor
+      - name: Syntax check
+        run: python -m py_compile agent.py && echo "agent.py syntax OK"
+
+      - name: Run agent via Tor (torsocks)
         env:
           PYTHONUNBUFFERED: "1"
-          PYTHONPATH: "."
-          USE_TOR: "1"
+          USE_TOR: "0"
           DERIV_APP_ID: ${{ secrets.DERIV_APP_ID || '1089' }}
           FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
@@ -45,18 +45,12 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
         run: |
-          pip install -q PySocks
-          python -c "import socks; print('PySocks OK')"
-
           sudo apt-get update -qq
           sudo apt-get install -y tor torsocks
           sudo systemctl stop tor 2>/dev/null || true
           sudo pkill -x tor 2>/dev/null || true
           sleep 2
-
-          rm -rf /tmp/tor-data
-          mkdir -p /tmp/tor-data
-          chmod 700 /tmp/tor-data
+          rm -rf /tmp/tor-data && mkdir -p /tmp/tor-data && chmod 700 /tmp/tor-data
           tor --SocksPort 9050 --DataDirectory /tmp/tor-data > /tmp/tor.log 2>&1 &
 
           echo "Waiting for Tor bootstrap..."
@@ -70,19 +64,17 @@ jobs:
             sleep 1
           done
           if [ "$OK" = "0" ]; then
-            echo "Tor bootstrap FAILED - tail:"
-            tail -20 /tmp/tor.log
+            echo "Tor bootstrap FAILED — tail:"
+            tail -15 /tmp/tor.log
           fi
 
-          echo "── WS probe via Tor ──"
-          if python - <<'EOF'
+          echo "── WS probe via torsocks ──"
+          if torsocks python - <<'EOF'
           import sys, websocket
           try:
               ws = websocket.create_connection(
                   "wss://ws.derivws.com/websockets/v3?app_id=1089",
-                  timeout=20, origin="https://app.deriv.com",
-                  http_proxy_host="127.0.0.1", http_proxy_port=9050,
-                  proxy_type="socks5")
+                  timeout=20, origin="https://app.deriv.com")
               ws.send('{"ping":1}')
               print("WS PROBE OK:", ws.recv()[:120])
               ws.close()
@@ -91,11 +83,11 @@ jobs:
               sys.exit(1)
           EOF
           then
-            echo "→ Tor works, running agent via Tor"
-            PYTHONPATH="$PWD" USE_TOR=1 python agent.py
+            echo "→ Tor OK — running agent through torsocks"
+            torsocks python agent.py
           else
-            echo "→ Tor unusable, running direct (TD fallback)"
-            PYTHONPATH="$PWD" USE_TOR=0 python agent.py
+            echo "→ Tor unusable — running direct (TwelveData fallback)"
+            python agent.py
           fi
 
       - name: Persist state
