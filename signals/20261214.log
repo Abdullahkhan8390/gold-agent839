@@ -854,3 +854,30 @@ Spot: 3665.69
    · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
  🚫 open_cap (1)
    · — FILTER: already 1 open
+
+
+=== 2026-12-14T17:01:41.793184+00:00 ===
+🥇 GOLD — 2026-12-14 22:01 PKT
+Spot: 3665.29
+
+📐 QE · CONTINUATION · SHORT · [⚠️ B · 75]
+🔴 SELL @ 3665.29
+ SL: 3673.88 (86p) · TP: 3639.49 (3.0R)
+ Trail: +100p → SL to M5 swing (BE +30%)
+ Hold: 8
+ Why: QE Cont SELL: 2 closes < Dev3-4.0$, body 0.29ATR, lwick 4%
+ Bias: H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ ✅ Continuation confirmed
+ ✅ RR 3.0
+
+📊 STATS (Total 1 trades)
+ 🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
+ 🏆 Overall: 0W 1L · WR 0% · -14p
+
+📈 RESULT(S)
+ 🔴 🎯 LOSS · SELL 3665.69 → 3667.11 (-14p) · 0.3h
+
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
