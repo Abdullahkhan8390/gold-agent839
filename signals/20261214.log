@@ -14,3 +14,25 @@
    · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
  🚫 sig_reject (1)
    · LONG BOS: risk/RR out of bounds
+
+
+=== 2026-12-14T00:31:09.351018+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-14 05:30 PKT
+💰 Spot: 3739.02
+
+📊 Market:
+ H1 ATR $1.59 · ADX 14 (chop, no trend)
+ Bias: H1 BULLISH +1.00 · H4 bearish -0.33 · D1 bearish -0.33
+ Zone: ⚪ EQUILIBRIUM  (range 3571.30-3852.46)
+ 🟡 RANGE MODE active (ADX 14 < 17.0) — M15 fallback
+ Liquidity above: 3739.52
+ Liquidity below: 3729.73
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: -0.01% (USD flat)
+ Volume: N/A
+ Source: TwelveData
+
+🔓 OPEN: 0
