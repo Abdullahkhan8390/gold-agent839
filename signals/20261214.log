@@ -1039,3 +1039,14 @@ Spot: 3665.29
    · LONG QE-FD: risk/RR
  🚫 reject (1)
    · — QE-CT: SELL fail a=False b=True c=False f=True
+
+
+=== 2026-12-14T20:01:50.114803+00:00 ===
+📋 Near-Miss (4 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=False b=True c=False f=True
+ 🚫 open_cap (1)
+   · — FILTER: already 1 open
