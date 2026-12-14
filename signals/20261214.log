@@ -485,3 +485,30 @@ State failed.
    · LONG SMC-EARLY: HTF bull POI tapped (2) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: SELL fail a=False b=True c=True f=False
+
+
+=== 2026-12-14T10:31:34.831012+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-14 15:30 PKT
+💰 Spot: 3681.21
+
+📊 Market:
+ M15 ATR $7.29 · H1 ATR $12.38 · ADX 20 (weak trend)
+ Bias: H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ 📐 QE HTF (H1): 🔴 DOWNTREND (close < Dev2l 3700.54)
+ Zone: 🟢 DISCOUNT (H4 3571.30-3852.46)
+ POIs nearby: 9
+  · H4 FVG BEAR 3682.97-3695.49 (inv)
+  · H4 FVG BULL 3682.97-3696.11
+  · H4 IFVG BULL 3682.97-3695.49
+ Liq above: 3729.59
+ Liq below: 3684.87
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: +0.09% (USD flat)
+ Volume: 0.66x (WEAK)
+ Source: TwelveData
+
+🔓 OPEN: 0
+ Last signal: none
