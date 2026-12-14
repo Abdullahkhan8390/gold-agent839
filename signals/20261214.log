@@ -381,3 +381,30 @@ State failed.
    · SHORT BOS: bounds
  🚫 reject (1)
    · — QE-CT: bias RANGE blocks continuation
+
+
+=== 2026-12-14T08:31:36.738331+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-14 13:30 PKT
+💰 Spot: 3692.22
+
+📊 Market:
+ M15 ATR $7.85 · H1 ATR $10.70 · ADX 18 (chop, no trend)
+ Bias: H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ 📐 QE HTF (H1): ⚪ RANGE (Dev2 3702.02-3758.94)
+ Zone: ⚪ EQUILIBRIUM (H4 3571.30-3852.46)
+ POIs nearby: 12
+  · H4 FVG BEAR 3682.97-3695.49 (inv)
+  · H4 IFVG BULL 3682.97-3695.49
+  · H1 OB BEAR 3665.21-3682.97 (inv)
+ Liq above: 3729.59
+ Liq below: 3700.47
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: +0.14% (USD firm -> Gold mild bearish)
+ Volume: 1.50x (STRONG)
+ Source: TwelveData
+
+🔓 OPEN: 0
+ Last signal: none
