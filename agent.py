@@ -35,7 +35,15 @@ def _deriv_connect(url, timeout=8):
                    "http_proxy_port": 9050,
                    "proxy_type": "socks5h"})
     return ws_client.create_connection(url, **kw)
-  
+  def _deriv_connect(url, timeout=15):
+    """Deriv WS connect. USE_TOR=1 -> socks5 via 127.0.0.1:9050."""
+    kw = {"timeout": timeout, "origin": "https://app.deriv.com"}
+    if os.environ.get("USE_TOR", "0") == "1":
+        kw.update({"http_proxy_host": "127.0.0.1",
+                   "http_proxy_port": 9050,
+                   "proxy_type": "socks5"})
+    return ws_client.create_connection(url, **kw)
+    
 UTC = datetime.timezone.utc
 PKT = datetime.timezone(datetime.timedelta(hours=5))
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
@@ -194,6 +202,7 @@ def is_market_open(dt=None):
 
 def fetch_deriv(interval_name, count=500, retries=4):
     if not HAS_WS: return []
+        if not HAS_WS: return []
     ck = (interval_name, count)
     if ck in _DERIV_CACHE: return _DERIV_CACHE[ck]
     gran = _DERIV_GRAN.get(interval_name)
@@ -203,7 +212,7 @@ def fetch_deriv(interval_name, count=500, retries=4):
     end = int(datetime.datetime.now(UTC).timestamp())
     for attempt in range(retries):
         try:
-            ws = _deriv_connect(url, timeout=8)          # ⬅️ yeh badla
+            ws = _deriv_connect(url)
             ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
                                "adjust_start_time": 1, "count": min(count, 5000),
                                "end": end, "granularity": gran, "style": "candles"}))
@@ -234,7 +243,7 @@ def fetch_deriv_tick():
     url = f"wss://ws.derivws.com/websockets/v3?app_id={app_id}"
     end = int(datetime.datetime.now(UTC).timestamp())
     try:
-        ws = _deriv_connect(url, timeout=8)              # ⬅️ yeh badla
+        ws = _deriv_connect(url)
         ws.send(json.dumps({"ticks_history": _DERIV_SYMBOL,
                            "style": "ticks", "count": 1, "end": end}))
         for _ in range(5):
