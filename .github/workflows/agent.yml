@@ -28,9 +28,13 @@ jobs:
 
       - name: Install deps
         run: pip install -q requests websocket-client
-
       - name: Syntax check
-        run: python -m py_compile agent.py && echo "agent.py syntax OK"
+        run: |
+          echo "── _deriv_connect occurrences ──"
+          grep -n "_deriv_connect" agent.py || true
+          echo "── function defs ──"
+          grep -n "^def " agent.py || true
+          python -m py_compile agent.py && echo "agent.py syntax OK"
 
       - name: Run agent via Tor (torsocks)
         env:
