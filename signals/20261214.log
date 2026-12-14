@@ -87,3 +87,9 @@ State failed.
  Source: TwelveData
 
 🔓 OPEN: 0
+
+
+=== 2026-12-14T02:01:20.122151+00:00 ===
+📋 Near-Miss (1 unique)
+ 🚫 sig_reject (1)
+   · SHORT SMC: risk too wide ($28.37)
