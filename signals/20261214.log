@@ -151,3 +151,10 @@ State failed.
 📋 Near-Miss (1 unique)
  🚫 sig_reject (1)
    · SHORT SMC: risk too wide ($35.84)
+
+
+=== 2026-12-14T03:45:57.272036+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 sig_reject (2)
+   · SHORT SMC: risk too wide ($38.59)
+   · SHORT BOS: risk/RR out of bounds
