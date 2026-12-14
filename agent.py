@@ -1849,3 +1849,19 @@ def find_breakout_setup_safe(m5_bars, spot, m5_atr, m5_liq):
 
 if __name__ == "__main__":
     main()
+# temp diagnostic — baad me delete karo
+if __name__ == "__main__" and os.environ.get("DERIV_DIAG") == "1":
+    import websocket as _w
+    u = "wss://ws.derivws.com/websockets/v3?app_id=1089"
+    for label, kw in [
+        ("plain", {}),
+        ("origin", {"origin": "https://app.deriv.com"}),
+        ("suppress", {"suppress_origin": True}),
+    ]:
+        try:
+            _w.create_connection(u, timeout=8, **kw).close()
+            print(f"✅ {label} OK")
+        except Exception as e:
+            print(f"❌ {label} {type(e).__name__}")
+    raise SystemExit(0)
+      
