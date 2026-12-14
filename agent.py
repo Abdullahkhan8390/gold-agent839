@@ -37,8 +37,6 @@ def _deriv_connect(url, timeout=8):
                    "proxy_type": "socks5h"})
     return ws_client.create_connection(url, **kw)
 
-
-def fetch_deriv(interval_name, count=None, retries=4):
     
 UTC = datetime.timezone.utc
 PKT = datetime.timezone(datetime.timedelta(hours=5))
