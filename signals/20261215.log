@@ -31,3 +31,11 @@
 📊 STATS (Total 1 trades)
  🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
  🏆 Overall: 0W 1L · WR 0% · -14p
+
+
+=== 2026-12-15T00:16:24.132933+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 waiting_mss (1)
+   · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=False b=True c=False f=False
