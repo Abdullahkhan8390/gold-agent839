@@ -247,3 +247,12 @@ Spot: 3696.31
  🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
  📐 QE:   1 · W:0 L:1 · WR 0% · -86p
  🏆 Overall: 0W 2L · WR 0% · -100p
+
+
+=== 2026-12-15T03:46:29.746918+00:00 ===
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (4) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (7) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: bias RANGE blocks continuation
