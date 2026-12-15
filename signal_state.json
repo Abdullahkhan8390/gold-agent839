@@ -36,7 +36,7 @@
       "id": "L20261215031630",
       "created_at": "2026-12-15T03:16:30.223761+00:00",
       "max_hours": 6,
-      "checked_until_ts": 1797304590
+      "checked_until_ts": 1797305400
     }
   ],
   "history": [
@@ -153,7 +153,7 @@
     "both_breakeven": 0,
     "both_pips": 0
   },
-  "last_heartbeat": "2026-12-15T02:16:37.948896+00:00",
+  "last_heartbeat": "2026-12-15T03:31:30.294290+00:00",
   "last_abort": {
     "key": "state_fail",
     "ts": "2026-12-14T00:45:19.730559+00:00"

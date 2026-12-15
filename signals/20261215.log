@@ -213,3 +213,37 @@ Spot: 3696.31
    · SHORT SMC-EARLY: HTF bear POI tapped (6) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: bias RANGE blocks continuation
+
+
+=== 2026-12-15T03:31:32.317402+00:00 ===
+🔓 GOLD — Active
+⏰ 2026-12-15 08:31 PKT
+💰 Spot: 3694.26
+
+📊 Market:
+ M15 ATR $10.11 · H1 ATR $15.23 · ADX 23 (weak trend)
+ Bias: H1 bearish -0.33 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ 📐 QE HTF (H1): ⚪ RANGE (Dev2 3685.24-3741.91)
+ Zone: ⚪ EQUILIBRIUM (H4 3571.30-3852.46)
+ POIs nearby: 38
+  · H4 OB BULL 3664.75-3698.53 (inv)
+  · H4 OB BULL 3676.47-3702.72 (inv)
+  · H4 FVG BEAR 3692.41-3726.11 (inv)
+ Liq above: 3716.78
+ Liq below: 3676.47
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: -0.01% (USD flat)
+ Volume: 0.34x (VERY WEAK)
+ Source: TwelveData
+
+🔓 OPEN (1)
+ · 🎯 🟢 LONG @ 3696.31 [B] · 41p
+   SL 3692.20 · TP 3708.65 · Now -20p
+ Last signal: SMC LONG @ 3696.31 (open)
+
+📊 STATS (Total 2 trades)
+ 🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
+ 📐 QE:   1 · W:0 L:1 · WR 0% · -86p
+ 🏆 Overall: 0W 2L · WR 0% · -100p
