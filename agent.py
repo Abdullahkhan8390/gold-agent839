@@ -6,6 +6,21 @@ Cron-safe: disk cache, deterministic msg hash, credit budget persisted in state.
 """
 import os, json, math, time, hashlib, datetime, argparse
 import requests
+def _load_env_file(path=".env"):
+    """Cron-friendly: load env from file if not already set."""
+    if not os.path.exists(path): return
+    try:
+        for line in open(path):
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line: continue
+            k, v = line.split("=", 1)
+            k = k.strip(); v = v.strip().strip('"').strip("'")
+            if k and v and not os.environ.get(k):
+                os.environ[k] = v
+    except Exception as e:
+        print(f"[env] load fail: {e}")
+
+_load_env_file()
 
 # ─────────────────────────────── CONSTANTS ───────────────────────────────
 UTC = datetime.timezone.utc
@@ -914,6 +929,8 @@ def cycle(st, now):
 
 
 def main():
+        print(f"[env] TD={'ok' if os.environ.get('TWELVEDATA_KEY') else 'MISSING'} "
+          f"TG={'ok' if (os.environ.get('TG_TOKEN') and os.environ.get('TG_CHAT')) else 'MISSING'}")
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--loop", action="store_true")
