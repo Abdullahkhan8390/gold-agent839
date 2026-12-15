@@ -185,3 +185,31 @@
    · SHORT SMC-EARLY: HTF bear POI tapped (5) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: bias RANGE blocks continuation
+
+
+=== 2026-12-15T03:16:31.402864+00:00 ===
+🥇 GOLD — 2026-12-15 08:16 PKT
+Spot: 3696.31
+
+🎯 SMC · BREAKOUT · LONG · [⚠️ B · 75]
+🟢 BUY @ 3696.31
+ SL: 3692.20 (41p) · TP: 3708.65 (3.0R)
+ Trail: +100p → SL to M5 swing (BE +30%)
+ Hold: 6
+ Why: BOS M5 broke swing high 3694.81 (+0.16ATR)
+ POIs: 
+ Bias: H1 bearish -0.33 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ ✅ RR 3.0
+ ℹ️ vol N/A
+
+📊 STATS (Total 2 trades)
+ 🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
+ 📐 QE:   1 · W:0 L:1 · WR 0% · -86p
+ 🏆 Overall: 0W 2L · WR 0% · -100p
+
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (5) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (6) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: bias RANGE blocks continuation
