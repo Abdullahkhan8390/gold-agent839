@@ -127,3 +127,35 @@
    · SHORT SMC-EARLY: HTF bear POI tapped (1) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: SELL fail a=False b=True c=True f=False
+
+
+=== 2026-12-15T02:16:38.635182+00:00 ===
+⏸ GOLD — No position
+⏰ 2026-12-15 07:16 PKT
+💰 Spot: 3674.85
+
+📊 Market:
+ M15 ATR $8.02 · H1 ATR $15.65 · ADX 25 (weak trend)
+ Bias: H1 BEARISH -1.00 · H4 BEARISH -1.00 · D1 BEARISH -1.00
+ 📐 QE HTF (H1): 🔴 DOWNTREND (close < Dev2l 3685.76)
+ Zone: 🟢 DISCOUNT (H4 3571.30-3852.46)
+ POIs nearby: 35
+  · H4 OB BULL 3642.32-3663.23 (inv)
+  · H4 OB BULL 3646.57-3669.54 (inv)
+  · H4 OB BULL 3642.85-3665.21
+ Liq above: 3716.78
+ Liq below: 3654.13
+
+🔍 Filters:
+ News: ✅ clear (4 upcoming)
+ DXY 4h: +0.02% (USD flat)
+ Volume: N/A
+ Source: TwelveData
+
+🔓 OPEN: 0
+ Last signal: QE SHORT → LOSS (-86p)
+
+📊 STATS (Total 2 trades)
+ 🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
+ 📐 QE:   1 · W:0 L:1 · WR 0% · -86p
+ 🏆 Overall: 0W 2L · WR 0% · -100p
