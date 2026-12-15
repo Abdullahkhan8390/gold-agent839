@@ -265,3 +265,9 @@ Spot: 3696.31
 📋 Near-Miss (1 unique)
  🚫 scan_blocked (1)
    · — ALL: circuit breaker (0.0h)
+
+
+=== 2026-12-15T04:16:25.483620+00:00 ===
+📋 Near-Miss (1 unique)
+ 🚫 scan_blocked (1)
+   · — ALL: circuit breaker (0.2h)
