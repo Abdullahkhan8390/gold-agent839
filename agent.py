@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-agent.py  v17.0 — SMC ONLY. QE = bias / regime / zone SOURCE only. Never a signal.
-Multi-symbol scanner: XAUUSD · BTCUSD · EURUSD · GBPUSD · USDJPY
+agent.py  v17.1 — SMC ONLY. QE = bias / regime / zone SOURCE only. Never a signal.
+Multi-symbol: XAUUSD · BTCUSD · EURUSD · GBPUSD · USDJPY
+Cron-safe: disk cache, deterministic msg hash, credit budget persisted in state.
 """
-import os, json, math, time, datetime, argparse
+import os, json, math, time, hashlib, datetime, argparse
 import requests
 
 # ─────────────────────────────── CONSTANTS ───────────────────────────────
@@ -11,8 +12,9 @@ UTC = datetime.timezone.utc
 PKT = datetime.timezone(datetime.timedelta(hours=5))
 UA  = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36"}
 
-STATE_FILE  = os.environ.get("STATE_FILE", "signal_state_v17.json")
-STRATEGY_V  = "17.0"
+STATE_FILE   = os.environ.get("STATE_FILE", "signal_state_v17.json")
+CACHE_DIR    = os.environ.get("TD_CACHE_DIR", ".cache_td")
+STRATEGY_V   = "17.1"
 
 HEARTBEAT_HOURS = 1
 NEWS_BUFFER_MIN = 30
@@ -21,7 +23,7 @@ DXY_HARD_BLOCK   = 0.60
 FRI_CLOSE_UTC = 21.0
 SUN_OPEN_UTC  = 22.0
 
-# SMC constants — kept from v16 where still valid
+# SMC
 SWING_LB          = 2
 OB_LOOKBACK       = 80
 OB_MIN_DISP_ATR   = 0.5
@@ -34,17 +36,17 @@ MAX_POI_WIDTH_ATR = 2.0
 MIN_RR            = 2.0
 MAX_RR_CAP        = 3.0
 
-# HARD gates (NEW)
+# Hard gates
 MIN_ADX           = 20.0
 VOL_MIN_RATIO     = 0.50
 MIN_STOP_ATR_M15  = 0.50
 MAX_STOP_ATR_H1   = 2.50
-# QE bias — kept from v16
+
+# QE (bias source only)
 QE_MA_PERIOD = 50
 QE_DEV2      = 0.763
 QE_DEV4      = 0.823
 
-# Multi-symbol config
 SYMBOLS = {
     "XAUUSD": dict(td="XAU/USD", pip=0.10,   cluster="USDW", usd_sign=-1,
                    vol_na_blocks=True,  sessions=["24x7"]),
@@ -65,8 +67,8 @@ COOLDOWN_LOSS_MIN     = 90
 MAX_CONSEC_LOSSES     = 2
 CIRCUIT_BREAKER_HOURS = 4
 
-# Credit budget (TwelveData free tier)
-CREDIT_DAILY_CAP = 700
+CREDIT_DAILY_CAP  = 700
+RATE_LIMIT_PER_MIN = 6      # TwelveData free = 8/min → 6 is safe
 KIND_HOLD_HOURS  = {"smc": 24, "breakout": 6, "smc_range": 12}
 MAX_HOURS_OPEN   = 24
 
@@ -81,23 +83,61 @@ def is_open_now(now):
 
 
 def hash_msg(text):
-    return str(hash(text))[:12]
+    """Deterministic — safe across cron processes."""
+    return hashlib.md5(text.encode()).hexdigest()[:12]
 
 
-# ─────────────────────────────── DATA ───────────────────────────────
+# ─────────────────────────────── FEED ───────────────────────────────
 class Feed:
-    def __init__(self):
-        self._cache = {}     # (td_symbol, interval) → (ts, [bars])
-        self._day   = None
-        self._spent = 0
+    """Disk-cached TwelveData with daily credit cap + per-minute rate limit.
+    Credit usage is persisted into state so cron restarts don't reset it."""
+    def __init__(self, state):
+        self.st = state
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        # recover credit counter from state (cron-safe)
+        today = datetime.datetime.now(UTC).date().isoformat()
+        if state.get("credit_day") != today:
+            state["credit_day"] = today
+            state["credit_used"] = 0
+        self._min_ts = []      # in-process only; cron runs are 30 min apart anyway
+
+    def _cache_path(self, sym, interval):
+        return os.path.join(CACHE_DIR, f"{sym.replace('/','_')}__{interval}.json")
+
+    def _read_cache(self, sym, interval, ttl):
+        p = self._cache_path(sym, interval)
+        if not os.path.exists(p): return None
+        try:
+            if time.time() - os.path.getmtime(p) > ttl: return None
+            return json.load(open(p))
+        except Exception:
+            return None
+
+    def _write_cache(self, sym, interval, rows):
+        p = self._cache_path(sym, interval)
+        try:
+            tmp = p + ".tmp"
+            json.dump(rows, open(tmp, "w"))
+            os.replace(tmp, p)
+        except Exception:
+            pass
+
+    def _rate_wait(self):
+        while True:
+            now = time.time()
+            self._min_ts = [t for t in self._min_ts if now - t < 60]
+            if len(self._min_ts) < RATE_LIMIT_PER_MIN:
+                return
+            wait = 61 - (now - self._min_ts[0])
+            if wait <= 0: return
+            time.sleep(min(wait + 1, 20))
 
     def _spend(self, n=1):
-        today = datetime.datetime.now(UTC).date().isoformat()
-        if self._day != today:
-            self._day, self._spent = today, 0
-        if self._spent + n > CREDIT_DAILY_CAP:
+        if self.st["credit_used"] + n > CREDIT_DAILY_CAP:
             return False
-        self._spent += n
+        self._rate_wait()
+        self.st["credit_used"] += n
+        self._min_ts.append(time.time())
         return True
 
     def _td_get(self, symbol, interval, count=500):
@@ -109,9 +149,12 @@ class Feed:
                 "outputsize": count, "apikey": key,
                 "timezone": "UTC", "order": "ASC"}, timeout=30)
             j = r.json()
-        except Exception:
+        except Exception as e:
+            print(f"[td] {symbol} {interval} net: {type(e).__name__}")
             return []
         if j.get("status") == "error" or "values" not in j:
+            msg = str(j.get("message") or j.get("code") or "no values")[:80]
+            print(f"[td] {symbol} {interval} err: {msg}")
             return []
         out = []
         for v in j["values"]:
@@ -120,34 +163,28 @@ class Feed:
                 fmt = "%Y-%m-%d %H:%M:%S" if " " in ds else "%Y-%m-%d"
                 dt = datetime.datetime.strptime(ds, fmt).replace(tzinfo=UTC)
                 vol = v.get("volume")
-                out.append({
-                    "t": int(dt.timestamp()),
-                    "o": float(v["open"]), "h": float(v["high"]),
-                    "l": float(v["low"]),  "c": float(v["close"]),
-                    "v": float(vol) if vol not in (None, "", "0") else None,
-                })
+                out.append({"t": int(dt.timestamp()),
+                            "o": float(v["open"]), "h": float(v["high"]),
+                            "l": float(v["low"]), "c": float(v["close"]),
+                            "v": float(vol) if vol not in (None, "", "0") else None})
             except Exception:
                 continue
         return out
 
     def get(self, td_symbol, interval, ttl_sec):
-        key = (td_symbol, interval)
-        if key in self._cache and time.time() - self._cache[key][0] < ttl_sec:
-            return self._cache[key][1]
-        if not self._spend(1):
-            return None
+        cached = self._read_cache(td_symbol, interval, ttl_sec)
+        if cached: return cached
+        if not self._spend(1): return None
         rows = self._td_get(td_symbol, interval)
         if rows:
-            self._cache[key] = (time.time(), rows)
+            self._write_cache(td_symbol, interval, rows)
             return rows
         return None
 
     def split(self, rows, tf_hours):
-        """reg (all including forming) and closed (excl. forming)."""
         if not rows: return [], []
         now_ts = datetime.datetime.now(UTC).timestamp()
-        tf_secs = tf_hours * 3600
-        if rows[-1]["t"] + tf_secs > now_ts:
+        if rows[-1]["t"] + tf_hours * 3600 > now_ts:
             return rows[:-1], rows
         return rows, rows
 
@@ -237,7 +274,7 @@ def envelope_bars(bars, ma=QE_MA_PERIOD, d2=QE_DEV2, d4=QE_DEV4):
     return out
 
 def qe_bias(h1_bars):
-    """Returns (bias_dict, None) or (None, reason). NO SIGNALS."""
+    """Returns (dict, None) or (None, reason). NO SIGNALS."""
     env = envelope_bars(h1_bars)
     if not env: return None, "qe no bars"
     last = env[-1]
@@ -334,7 +371,6 @@ def build_poi_list(bars, tf_label):
     return pois
 
 def dedupe_pois(pois, atr):
-    """Merge proximity clusters, keep newest per cluster."""
     if not pois: return []
     tol = 0.25 * atr
     out = []
@@ -349,7 +385,6 @@ def price_taps_poi(price, pois, atr):
     return [p for p in pois if p["bottom"] - tol <= price <= p["top"] + tol]
 
 def detect_mss(bars, lookback=MSS_LOOKBACK):
-    """Bull/bear MSS from M15 swings — 3 closed bars window."""
     if not bars or len(bars) < lookback: return None
     swings = find_swings(bars, SWING_LB)
     recent = [s for s in swings if s[0] >= len(bars) - lookback]
@@ -392,8 +427,7 @@ def detect_bos(bars, lookback=10):
     return None
 
 def find_liquidity(bars, lb=3):
-    if not bars:
-        return {"buy_side": [], "sell_side": []}
+    if not bars: return {"buy_side": [], "sell_side": []}
     swings = find_swings(bars, lb)
     px = bars[-1]["c"]
     recent = [s for s in swings if s[0] >= len(bars) - LIQ_LOOKBACK]
@@ -447,12 +481,9 @@ def fetch_dxy_change():
 
 # ─────────────────────── GATE HELPERS ───────────────────────
 def gate_dxy_block(side, dxy, usd_sign):
-    """Hard DXY block if strongly against us."""
     if dxy is None: return False
-    # direction: LONG=+1, SHORT=-1
     d = 1 if side == "LONG" else -1
-    net = d * usd_sign * dxy     # negative = conflict
-    return net < -DXY_HARD_BLOCK
+    return d * usd_sign * dxy < -DXY_HARD_BLOCK
 
 def dxy_penalty(side, dxy, usd_sign):
     if dxy is None: return False
@@ -460,53 +491,39 @@ def dxy_penalty(side, dxy, usd_sign):
     return d * usd_sign * dxy < -DXY_CONFLICT_PCT
 
 
-# ─────────────────────────────── SETUP DETECTION ───────────────────────────────
+# ─────────────────────────── SETUP DETECTION ───────────────────────────
 def find_smc_setups(h4_pois, h1_pois, m15_pois, m15_bars, spot, m15_atr,
                     h1_atr, h4_atr, h1_liq, h4_liq, bias_dir):
-    """
-    Only generates setups aligned with bias_dir (+1 L, -1 S). Returns dicts.
-    This REPLACES v16's SMC+MSS with POI-tap + M15 MSS confirmation.
-    """
     out = []
-    if bias_dir not in (1, -1):
-        return out
-
-    # Merge HTF POIs, dedupe
+    if bias_dir not in (1, -1): return out
     htf_pois = dedupe_pois(h4_pois + h1_pois, h1_atr)
     tapped = price_taps_poi(spot, htf_pois, h1_atr)
-
     mss = detect_mss(m15_bars, MSS_LOOKBACK)
 
     if bias_dir == 1:
         bull_pois = [p for p in tapped if p["type"] == "bull" and not p["invalidated"]]
-        if not bull_pois:
-            return out
-        if not (mss and mss["type"] == "bull"):
-            return out
+        if not bull_pois: return out
+        if not (mss and mss["type"] == "bull"): return out
         sl = min(p["bottom"] for p in bull_pois) - 0.30 * h1_atr
         tp = None
         for liq in (h4_liq["buy_side"] + h1_liq["buy_side"]):
             if liq[1] > spot + 1.5 * h1_atr:
                 tp = liq[1]; break
-        if tp is None:
-            tp = spot + 3.0 * h1_atr
+        if tp is None: tp = spot + 3.0 * h1_atr
         out.append(dict(side="LONG", kind="smc", sl=sl, tp=tp,
                         pois=bull_pois, mss=mss,
                         why=f"SMC LONG: {len(bull_pois)}x HTF bull POI + M15 bull MSS "
                             f"@ {mss['level']:.5f}"))
     else:
         bear_pois = [p for p in tapped if p["type"] == "bear" and not p["invalidated"]]
-        if not bear_pois:
-            return out
-        if not (mss and mss["type"] == "bear"):
-            return out
+        if not bear_pois: return out
+        if not (mss and mss["type"] == "bear"): return out
         sl = max(p["top"] for p in bear_pois) + 0.30 * h1_atr
         tp = None
         for liq in (h4_liq["sell_side"] + h1_liq["sell_side"]):
             if liq[1] < spot - 1.5 * h1_atr:
                 tp = liq[1]; break
-        if tp is None:
-            tp = spot - 3.0 * h1_atr
+        if tp is None: tp = spot - 3.0 * h1_atr
         out.append(dict(side="SHORT", kind="smc", sl=sl, tp=tp,
                         pois=bear_pois, mss=mss,
                         why=f"SMC SHORT: {len(bear_pois)}x HTF bear POI + M15 bear MSS "
@@ -515,7 +532,6 @@ def find_smc_setups(h4_pois, h1_pois, m15_pois, m15_bars, spot, m15_atr,
 
 
 def find_bos_setup(m15_bars, spot, m15_atr, m15_liq, bias_dir):
-    """Breakout by BOS — NO POI required but must pass all gates."""
     bos = detect_bos(m15_bars, lookback=10)
     if not bos: return None
     if bos["type"] != ("bull" if bias_dir == 1 else "bear"): return None
@@ -523,8 +539,7 @@ def find_bos_setup(m15_bars, spot, m15_atr, m15_liq, bias_dir):
         sl = bos["level"] - 0.40 * m15_atr
         tp = None
         for liq in m15_liq["buy_side"]:
-            if liq[1] > spot + 1.5 * m15_atr:
-                tp = liq[1]; break
+            if liq[1] > spot + 1.5 * m15_atr: tp = liq[1]; break
         if tp is None: tp = spot + 2.5 * m15_atr
         return dict(side="LONG", kind="breakout", sl=sl, tp=tp, pois=[],
                     why=f"BOS M15 broke swing high {bos['level']:.5f} "
@@ -533,53 +548,48 @@ def find_bos_setup(m15_bars, spot, m15_atr, m15_liq, bias_dir):
         sl = bos["level"] + 0.40 * m15_atr
         tp = None
         for liq in m15_liq["sell_side"]:
-            if liq[1] < spot - 1.5 * m15_atr:
-                tp = liq[1]; break
+            if liq[1] < spot - 1.5 * m15_atr: tp = liq[1]; break
         if tp is None: tp = spot - 2.5 * m15_atr
         return dict(side="SHORT", kind="breakout", sl=sl, tp=tp, pois=[],
                     why=f"BOS M15 broke swing low {bos['level']:.5f} "
                         f"(-{bos['dist_atr']:.2f}ATR)")
 
 
-# ─────────────────────────────── TRADE BUILD ───────────────────────────────
+# ─────────────────────────── TRADE BUILD + GRADE ───────────────────────────
 def build_from_setup(setup, sym_cfg, spot, m15_atr, h1_atr):
     side = setup["side"]; entry = spot
     sl = setup["sl"]; tp = setup["tp"]
     risk = abs(entry - sl)
     if risk <= 0: return None, "risk<=0"
     if risk < MIN_STOP_ATR_M15 * m15_atr:
-        return None, f"stop {risk:.5f} < {MIN_STOP_ATR_M15}×ATR_m15"
+        return None, f"stop {risk:.5f} < {MIN_STOP_ATR_M15}xATR15"
     if risk > MAX_STOP_ATR_H1 * h1_atr:
-        return None, f"stop {risk:.5f} > {MAX_STOP_ATR_H1}×ATR_h1"
+        return None, f"stop {risk:.5f} > {MAX_STOP_ATR_H1}xATR1h"
     target = abs(tp - entry)
     if target <= 0: return None, "target<=0"
     rr = target / risk
-    if rr < MIN_RR: return None, f"RR {rr:.2f} < {MIN_RR}"
+    if rr < MIN_RR: return None, f"RR {rr:.2f}"
     if rr > MAX_RR_CAP:
         tp = entry + MAX_RR_CAP * risk * (1 if side == "LONG" else -1)
         rr = MAX_RR_CAP
-    return dict(
-        side=side, entry=entry, sl=sl, sl_initial=sl, tp=tp,
-        risk=risk, rr=round(rr, 2), kind=setup["kind"],
-        why=setup["why"], pois=setup.get("pois", [])), None
-
+    return dict(side=side, entry=entry, sl=sl, sl_initial=sl, tp=tp,
+                risk=risk, rr=round(rr, 2), kind=setup["kind"],
+                why=setup["why"], pois=setup.get("pois", [])), None
 
 def grade_trade(t, ctx, sym_cfg):
-    """Only A/B fire. No C/D — those are rejected."""
-    score = 50
-    notes = []
+    score = 50; notes = []
     poi_n = len(t.get("pois", []))
-    if poi_n >= 3:   score += 15; notes.append(f"✅ {poi_n} POI")
-    elif poi_n == 2: score += 8;  notes.append("✅ 2 POI")
+    if poi_n >= 3:   score += 15; notes.append(f"{poi_n} POI")
+    elif poi_n == 2: score += 8;  notes.append("2 POI")
     elif poi_n == 1: score += 3
-    if t.get("rr", 0) >= 3.0: score += 10; notes.append(f"✅ RR {t['rr']}")
+    if t.get("rr", 0) >= 3.0: score += 10; notes.append(f"RR {t['rr']}")
     if t.get("kind") != "breakout" and poi_n == 0:
-        return "D", 0, ["❌ no POI"]
+        return "D", 0, ["no POI"]
     if dxy_penalty(t["side"], ctx.get("dxy"), sym_cfg["usd_sign"]):
-        score -= 15; notes.append("⚠️ DXY against")
+        score -= 15; notes.append("DXY against")
     vr = ctx.get("vol_ratio")
     if vr is not None and vr < VOL_MIN_RATIO:
-        score -= 25; notes.append(f"⚠️ weak vol {vr:.2f}x")
+        score -= 25; notes.append(f"weak vol {vr:.2f}x")
     return ("A" if score >= 85 else "B" if score >= 65 else "C"), score, notes
 
 
@@ -587,10 +597,10 @@ def grade_trade(t, ctx, sym_cfg):
 def load_state():
     base = {"open": [], "history": [],
             "stats": {"total": 0, "wins": 0, "losses": 0, "expired": 0,
-                      "breakeven": 0, "pips": 0.0, "R": 0.0,
-                      "by_sym": {}},
+                      "breakeven": 0, "pips": 0.0, "R": 0.0, "by_sym": {}},
             "last_heartbeat": None, "last_msg_hash": "",
-            "cooldown": {}, "breaker_until": 0, "loss_streak": 0}
+            "cooldown": {}, "breaker_until": 0, "loss_streak": 0,
+            "credit_used": 0, "credit_day": ""}
     if not os.path.exists(STATE_FILE): return base
     try:
         loaded = json.load(open(STATE_FILE))
@@ -607,17 +617,15 @@ def save_state(st):
 
 # ─────────────────────────── OPEN TRADE MANAGER ───────────────────────────
 def update_open(st, feed, now):
-    resolved = []
-    still = []
+    resolved = []; still = []
     for sig in st["open"]:
         sym_cfg = SYMBOLS[sig["symbol"]]
-        rows_closed, rows_all = feed.bars(sym_cfg["td"], "15min", 0.25, ttl_sec=60)
+        rows_closed, rows_all = feed.bars(sym_cfg["td"], "15min", 0.25, ttl_sec=300)
         if not rows_closed:
             still.append(sig); continue
         px = rows_all[-1]["c"]
         side = sig["side"]; entry = sig["entry"]; risk = sig["risk"]
 
-        # BE move at +1R
         r_now = (px - entry) / risk * (1 if side == "LONG" else -1)
         if r_now >= 1.0 and not sig.get("be"):
             sig["sl"] = round(entry + 0.30 * risk * (1 if side == "LONG" else -1), 6)
@@ -648,17 +656,14 @@ def update_open(st, feed, now):
         if hit:
             r_mult = ((exit_p - entry) if side == "LONG" else (entry - exit_p)) / risk
             pips = ((exit_p - entry) if side == "LONG" else (entry - exit_p)) / sym_cfg["pip"]
-            result = ("WIN" if hit == "TP" else
-                      "LOSS" if hit == "SL" else
-                      "WIN" if (hit == "TRAIL" and r_mult > 0.1) else
-                      "BREAKEVEN" if (hit == "TRAIL" and r_mult > -0.1) else
-                      "LOSS" if hit == "TRAIL" else "EXPIRED")
-            if hit == "EXPIRED":
-                result = "EXPIRED"
+            if hit == "TP":       result = "WIN"
+            elif hit == "SL":     result = "LOSS"
+            elif hit == "TRAIL":  result = "WIN" if r_mult > 0.1 else \
+                                            "BREAKEVEN" if r_mult > -0.1 else "LOSS"
+            else:                 result = "EXPIRED"
             sig.update({"result": result, "exit": round(exit_p, 6),
                         "pips": round(pips, 1), "R": round(r_mult, 2),
-                        "age_h": round(age_h, 1),
-                        "closed_at": now.isoformat()})
+                        "age_h": round(age_h, 1), "closed_at": now.isoformat()})
             resolved.append(sig)
         else:
             still.append(sig)
@@ -667,7 +672,6 @@ def update_open(st, feed, now):
     for sig in resolved:
         st["history"].append(sig)
         st["history"] = st["history"][-200:]
-        # stats
         sm = st["stats"]
         sm["total"] += 1
         pips = sig.get("pips", 0.0); R = sig.get("R", 0.0)
@@ -679,11 +683,12 @@ def update_open(st, feed, now):
         else: sm["expired"] += 1
         bs = sm.setdefault("by_sym", {}).setdefault(sig["symbol"], {
             "total":0,"wins":0,"losses":0,"pips":0.0,"R":0.0})
-        bs["total"] += 1; bs["pips"] = round(bs["pips"]+pips,1); bs["R"] = round(bs["R"]+R,2)
+        bs["total"] += 1
+        bs["pips"] = round(bs["pips"]+pips, 1)
+        bs["R"] = round(bs["R"]+R, 2)
         if sig["result"] == "WIN": bs["wins"] += 1
         elif sig["result"] == "LOSS": bs["losses"] += 1
 
-        # cooldown / breaker
         if sig["result"] == "LOSS":
             st["cooldown"][sig["symbol"]] = now.timestamp() + COOLDOWN_LOSS_MIN * 60
             st["loss_streak"] = st.get("loss_streak", 0) + 1
@@ -736,8 +741,7 @@ def fmt_signal(sig, notes):
         f" SL {sig['sl']:.5f} ({sl_pips:.0f}p) · TP {sig['tp']:.5f} ({tp_pips:.0f}p · {sig['rr']}R)",
         f" Why: {sig['why']}",
     ]
-    if notes:
-        lines.append(" " + " · ".join(notes))
+    if notes: lines.append(" " + " · ".join(notes))
     return "\n".join(lines)
 
 
@@ -764,39 +768,65 @@ def fmt_stats(st):
 
 # ─────────────────────────────── CYCLE ───────────────────────────────
 def cycle(st, now):
-    feed = Feed()
+    feed = Feed(st)
 
-    # 1) update open trades first
+    # 1) update open trades FIRST (uses only M15 of open symbols)
     resolved = update_open(st, feed, now)
     for sig in resolved:
         send_tg(fmt_result(sig), st, key="res:")
 
-    # 2) open caps
     if len(st["open"]) >= MAX_OPEN_TOTAL:
+        print(f"[cap] open {len(st['open'])}/{MAX_OPEN_TOTAL}")
         return
     if now.timestamp() < st.get("breaker_until", 0):
+        left = (st["breaker_until"] - now.timestamp()) / 60
+        print(f"[breaker] {left:.0f}m left")
         return
+    if not is_open_now(now):
+        print("[skip] market closed"); return
 
     events = fetch_news_events()
-    blackout, _ = news_blackout(now, events)
+    blackout, ev = news_blackout(now, events)
+    if blackout:
+        print(f"[skip] news blackout: {ev['title']}")
+        return
     dxy = fetch_dxy_change()
 
     cluster_used = {t["cluster"] for t in st["open"]}
 
+    # 2) NEW setups — lazy fetch (H1 gate first, only then M15/H4)
     for sym, cfg in SYMBOLS.items():
-        if not is_open_now(now): continue
-        if now.timestamp() < st.get("cooldown", {}).get(sym, 0): continue
+        if now.timestamp() < st.get("cooldown", {}).get(sym, 0):
+            print(f"[skip] {sym} cooldown"); continue
         if any(t["symbol"] == sym for t in st["open"]): continue
-        if cfg["cluster"] in cluster_used: continue
+        if cfg["cluster"] in cluster_used:
+            print(f"[skip] {sym} cluster {cfg['cluster']}"); continue
 
-        # fetch
-        m15_closed, m15_all = feed.bars(cfg["td"], "15min", 0.25, ttl_sec=60)
-        h1_closed,  h1_all  = feed.bars(cfg["td"], "1h",    1.0,  ttl_sec=3600)
-        h4_closed,  h4_all  = feed.bars(cfg["td"], "4h",    4.0,  ttl_sec=4*3600)
-        if not m15_closed or not h1_closed or not h4_closed:
-            continue
-        if len(h1_closed) < 100 or len(h4_closed) < 40:
-            continue
+        # --- cheap gate: H1 only ---
+        h1_closed, _ = feed.bars(cfg["td"], "1h", 1.0, ttl_sec=3300)
+        if not h1_closed or len(h1_closed) < 100:
+            print(f"[skip] {sym} h1"); continue
+
+        adx = compute_adx(h1_closed, 14)
+        if adx < MIN_ADX:
+            print(f"[skip] {sym} ADX {adx:.0f}"); continue
+
+        qe, qerr = qe_bias(h1_closed)
+        if not qe:
+            print(f"[skip] {sym} qe {qerr}"); continue
+        if qe["regime"] == "RANGE":
+            print(f"[skip] {sym} RANGE"); continue
+        bias_dir = 1 if qe["regime"] == "UP" else -1
+        if bias_dir == 1 and qe["zone"] == "premium":
+            print(f"[skip] {sym} LONG@premium"); continue
+        if bias_dir == -1 and qe["zone"] == "discount":
+            print(f"[skip] {sym} SHORT@discount"); continue
+
+        # --- expensive fetch: only after H1 gates pass ---
+        m15_closed, m15_all = feed.bars(cfg["td"], "15min", 0.25, ttl_sec=1500)
+        h4_closed, _        = feed.bars(cfg["td"], "4h",    4.0,  ttl_sec=13800)
+        if not m15_closed or not h4_closed:
+            print(f"[skip] {sym} tf"); continue
 
         spot = m15_all[-1]["c"]
         m15_atr = atr_last(m15_closed, 14)
@@ -804,70 +834,55 @@ def cycle(st, now):
         h4_atr  = atr_last(h4_closed, 14)
         if m15_atr <= 0 or h1_atr <= 0: continue
 
-        # HARD GATES ─────────────────────────────
-        if blackout:
-            continue
-
-        adx = compute_adx(h1_closed, 14)
-        if adx < MIN_ADX: continue
-
-        qe, qerr = qe_bias(h1_closed)
-        if qe is None: continue
-        if qe["regime"] == "RANGE": continue          # ← kills trade 2
-        bias_dir = 1 if qe["regime"] == "UP" else -1
-        # Zone alignment: LONG not in premium, SHORT not in discount
-        if bias_dir == 1 and qe["zone"] == "premium": continue
-        if bias_dir == -1 and qe["zone"] == "discount": continue   # ← kills trade 1
-
-        # Volume gate per symbol
         vr = vol_ratio_last(m15_closed)
-        if vr is None and cfg["vol_na_blocks"]: continue
-        if vr is not None and vr < VOL_MIN_RATIO: continue
+        if vr is None and cfg["vol_na_blocks"]:
+            print(f"[skip] {sym} no volume"); continue
+        if vr is not None and vr < VOL_MIN_RATIO:
+            print(f"[skip] {sym} vol {vr:.2f}x"); continue
 
-        # DXY hard block
-        # (checked later, per setup side)
-
-        # POIs
-        h4_pois = build_poi_list(h4_closed, "H4")
-        h1_pois = build_poi_list(h1_closed, "H1")
+        h4_pois  = build_poi_list(h4_closed, "H4")
+        h1_pois  = build_poi_list(h1_closed, "H1")
         m15_pois = build_poi_list(m15_closed, "M15")
-        h4_liq = find_liquidity(h4_closed, 3)
-        h1_liq = find_liquidity(h1_closed, 3)
-        m15_liq = find_liquidity(m15_closed, 2)
+        h4_liq   = find_liquidity(h4_closed, 3)
+        h1_liq   = find_liquidity(h1_closed, 3)
+        m15_liq  = find_liquidity(m15_closed, 2)
 
-        setups = find_smc_setups(
-            h4_pois, h1_pois, m15_pois, m15_closed, spot,
-            m15_atr, h1_atr, h4_atr, h1_liq, h4_liq, bias_dir)
-
+        setups = find_smc_setups(h4_pois, h1_pois, m15_pois, m15_closed, spot,
+                                 m15_atr, h1_atr, h4_atr, h1_liq, h4_liq, bias_dir)
         if not setups:
             bo = find_bos_setup(m15_closed, spot, m15_atr, m15_liq, bias_dir)
             if bo: setups = [bo]
-
         if not setups:
+            print(f"[scan] {sym} no setup (ADX {adx:.0f} bias {'UP' if bias_dir==1 else 'DOWN'})")
             continue
 
         for setup in setups:
-            if gate_dxy_block(setup["side"], dxy, cfg["usd_sign"]): continue
+            if gate_dxy_block(setup["side"], dxy, cfg["usd_sign"]):
+                print(f"[skip] {sym} DXY block"); continue
             t, err = build_from_setup(setup, cfg, spot, m15_atr, h1_atr)
-            if not t: continue
+            if not t:
+                print(f"[skip] {sym} {err}"); continue
             ctx = {"dxy": dxy, "vol_ratio": vr}
             grade, score, notes = grade_trade(t, ctx, cfg)
-            if grade not in ("A", "B"): continue
+            if grade not in ("A", "B"):
+                print(f"[skip] {sym} grade {grade} ({score})"); continue
 
             sig = {**t, "symbol": sym, "cluster": cfg["cluster"],
-                    "grade": grade, "score": score,
-                    "created_at": now.isoformat(),
-                    "created_ts": now.timestamp(),
-                    "checked_until_ts": now.timestamp(),
-                    "be": False,
-                    "max_hours": KIND_HOLD_HOURS.get(t["kind"], MAX_HOURS_OPEN)}
+                   "grade": grade, "score": score,
+                   "created_at": now.isoformat(),
+                   "created_ts": now.timestamp(),
+                   "checked_until_ts": now.timestamp(),
+                   "be": False,
+                   "max_hours": KIND_HOLD_HOURS.get(t["kind"], MAX_HOURS_OPEN)}
             st["open"].append(sig)
             cluster_used.add(cfg["cluster"])
+            print(f"[fire] {sym} {sig['side']} {sig['kind']} @ {sig['entry']:.5f} "
+                  f"SL {sig['sl']:.5f} TP {sig['tp']:.5f} RR {sig['rr']}")
             send_tg(fmt_signal(sig, notes), st, key="sig:")
             if len(st["open"]) >= MAX_OPEN_TOTAL:
                 break
 
-    # 3) heartbeat (max 1/hr)
+    # 3) heartbeat (max 1/hr) — from cache, cheap
     last_hb = st.get("last_heartbeat")
     show_hb = True
     if last_hb:
@@ -880,14 +895,18 @@ def cycle(st, now):
             pass
     if show_hb:
         lines = [f"⏱ <b>{now.astimezone(PKT).strftime('%H:%M PKT')}</b> · "
-                 f"open {len(st['open'])}/{MAX_OPEN_TOTAL}"]
+                 f"open {len(st['open'])}/{MAX_OPEN_TOTAL} · "
+                 f"cred {st['credit_used']}/{CREDIT_DAILY_CAP}"]
         for sym, cfg in SYMBOLS.items():
-            h1_closed, _ = feed.bars(cfg["td"], "1h", 1.0, ttl_sec=3600)
-            if not h1_closed: continue
+            h1_closed, _ = feed.bars(cfg["td"], "1h", 1.0, ttl_sec=3300)
+            if not h1_closed:
+                lines.append(f"  {sym}: data missing"); continue
             qe, _ = qe_bias(h1_closed)
-            if not qe: continue
+            if not qe:
+                lines.append(f"  {sym}: qe fail"); continue
+            adx = compute_adx(h1_closed, 14)
             lines.append(f"  {sym}: {qe['regime']} · zone {qe['zone']} · "
-                         f"pct {qe['pct']:+.2f}")
+                         f"adx {adx:.0f} · pct {qe['pct']:+.2f}")
         stats = fmt_stats(st)
         if stats: lines.append(stats)
         send_tg("\n".join(lines), st, key="hb:")
@@ -908,10 +927,12 @@ def main():
                 save_state(st)
             except Exception as e:
                 print("[err]", e)
+                import traceback; traceback.print_exc()
             time.sleep(a.interval)
     else:
         cycle(st, datetime.datetime.now(UTC))
         save_state(st)
+        print(f"[done] credits {st['credit_used']}/{CREDIT_DAILY_CAP}")
 
 
 if __name__ == "__main__":
