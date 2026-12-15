@@ -271,3 +271,10 @@ Spot: 3696.31
 📋 Near-Miss (1 unique)
  🚫 scan_blocked (1)
    · — ALL: circuit breaker (0.2h)
+
+
+=== 2026-12-15T04:46:56.204680+00:00 ===
+⏱ <b>09:46 PKT</b> · open 0/2
+  XAUUSD: RANGE · zone discount · pct +0.19
+  BTCUSD: DOWN · zone discount · pct -2.16
+  EURUSD: RANGE · zone discount · pct +0.26
