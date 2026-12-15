@@ -39,3 +39,15 @@
    · SHORT SMC-EARLY: HTF bear POI tapped (2) — awaiting M5 MSS
  🚫 reject (1)
    · — QE-CT: SELL fail a=False b=True c=False f=False
+
+
+=== 2026-12-15T00:31:32.291510+00:00 ===
+📈 RESULT(S)
+ 🔴 📐 LOSS · SELL 3665.29 → 3673.88 (-86p) · 7.5h
+
+📋 Near-Miss (3 unique)
+ 🚫 waiting_mss (2)
+   · LONG SMC-EARLY: HTF bull POI tapped (1) — awaiting M5 MSS
+   · SHORT SMC-EARLY: HTF bear POI tapped (4) — awaiting M5 MSS
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=False b=False c=True f=False
