@@ -159,3 +159,11 @@
  🎯 SMC:  1 · W:0 L:1 · WR 0% · -14p
  📐 QE:   1 · W:0 L:1 · WR 0% · -86p
  🏆 Overall: 0W 2L · WR 0% · -100p
+
+
+=== 2026-12-15T02:31:42.607648+00:00 ===
+📋 Near-Miss (2 unique)
+ 🚫 sig_reject (1)
+   · LONG SMC: risk too wide $30.94
+ 🚫 reject (1)
+   · — QE-CT: SELL fail a=False b=True c=True f=False
