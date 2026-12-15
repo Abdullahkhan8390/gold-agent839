@@ -299,3 +299,12 @@ Spot: 3696.31
   XAUUSD: RANGE · zone discount · pct +0.34
   BTCUSD: DOWN · zone discount · pct -2.67
   EURUSD: RANGE · zone discount · pct +0.25
+
+
+=== 2026-12-15T05:46:56.023898+00:00 ===
+⏱ <b>10:46 PKT</b> · open 0/2 · cred 5/700
+  XAUUSD: RANGE · zone discount · adx 22 · pct +0.34
+  BTCUSD: DOWN · zone discount · adx 40 · pct -2.67
+  EURUSD: RANGE · zone discount · adx 58 · pct +0.25
+  GBPUSD: RANGE · zone discount · adx 63 · pct +0.17
+  USDJPY: RANGE · zone premium · adx 32 · pct +0.63
