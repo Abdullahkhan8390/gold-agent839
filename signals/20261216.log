@@ -602,3 +602,40 @@ Live 3643.92 vs H1 3634.35
 
 📊 STATS (6)
   W:3 L:3 BE:0 Exp:0 · Win 50% · +279p
+
+
+=== 2026-12-16T20:01:50.685391+00:00 ===
+🥇 GOLD — 2026-12-17 01:01 PKT
+Spot: 3646.18
+
+⚡ SCALP [A]
+🔴 SELL @ 3646.18  [🏆 A · 100]
+  SL:  3654.18  (80p / $8.00)
+  TP1: 3638.18  (1.0R · 50%, SL→BE)
+  TP2: 3630.18  (2.0R · rest)
+  Why: M15 overbought (RSI 81)
+  ATR: 7.01 · sized to 80p
+  Hold: 30m-4h · M15
+
+🔓 GOLD — Active
+⏰ 2026-12-17 01:01 PKT
+💰 Spot: 3646.18
+
+📊 Market:
+  H1 RSI: 32 · ATR: 17.37
+  Bias: M15 -0.33 (BEAR) · H1 -1.00 (STRONG BEAR) · H4 -1.00 (STRONG BEAR) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (0 upcoming)
+  DXY 4h: +0.05% (USD flat)
+  Volume: 0.80x (NORMAL)
+
+🔓 OPEN (1)
+  · 🔴 SELL @ 3646.18 [🏆 A]
+    SL 3654.18 · TP1 3638.18 · TP2 3630.18
+    Now 3646.18 → +0p
+    TP1 in 80p · TP2 in 160p
+    Age 0.0h · hold 30m-4h
+
+📊 STATS (6)
+  W:3 L:3 BE:0 Exp:0 · Win 50% · +279p
