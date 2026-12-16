@@ -106,3 +106,12 @@
   EURUSD: RANGE · zone equilibrium · adx 34 · pct +0.42
   GBPUSD: RANGE · zone discount · adx 36 · pct +0.25
   USDJPY: RANGE · zone equilibrium · adx 23 · pct +0.55
+
+
+=== 2026-12-16T03:02:09.073204+00:00 ===
+⏱ <b>08:02 PKT</b> · open 0/2 · cred 5/700
+  XAUUSD: RANGE · zone discount · adx 17 · pct +0.14
+  BTCUSD: DOWN · zone discount · adx 28 · pct -1.54
+  EURUSD: RANGE · zone discount · adx 32 · pct +0.36
+  GBPUSD: RANGE · zone discount · adx 36 · pct +0.23
+  USDJPY: RANGE · zone premium · adx 23 · pct +0.61
