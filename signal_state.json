@@ -1,33 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "SHORT",
-      "entry": 3683.91969,
-      "sl": 3683.91969,
-      "sl_initial": 3691.91969,
-      "tp1": 3675.91969,
-      "tp2": 3667.91969,
-      "risk": 8.0,
-      "why": "M15 reject EMA20",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 7.045190714285744,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [],
-      "id": "S20261216060138",
-      "created_at": "2026-12-16T06:01:38.036895+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1797409800,
-      "tp1_hit": true,
-      "tp1_hit_at": "2026-12-16T08:16:25.609235+00:00",
-      "sl_moved_to_be": true
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "breakout",
@@ -157,16 +129,48 @@
       "exit_price": 3692.1994814285713,
       "closed_at": "2026-12-15T04:01:53.898248+00:00",
       "age_hours": 0.8
+    },
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3683.91969,
+      "sl": 3683.91969,
+      "sl_initial": 3691.91969,
+      "tp1": 3675.91969,
+      "tp2": 3667.91969,
+      "risk": 8.0,
+      "why": "M15 reject EMA20",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 7.045190714285744,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "S20261216060138",
+      "created_at": "2026-12-16T06:01:38.036895+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797409800,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-16T08:16:25.609235+00:00",
+      "sl_moved_to_be": true,
+      "result": "WIN",
+      "pips": 120.0,
+      "exit_price": 3667.91969,
+      "closed_at": "2026-12-16T09:02:13.805801+00:00",
+      "age_hours": 3.0
     }
   ],
   "stats": {
-    "total": 3,
-    "wins": 0,
+    "total": 4,
+    "wins": 1,
     "losses": 3,
     "expired": 0,
     "breakeven": 0,
-    "total_pips": -141.3
+    "total_pips": -21.3
   },
-  "last_heartbeat": "2026-12-16T08:16:25.609235+00:00",
+  "last_heartbeat": "2026-12-16T09:02:13.805801+00:00",
   "last_c_warning": null
 }
