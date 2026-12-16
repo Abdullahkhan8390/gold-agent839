@@ -137,29 +137,8 @@
     "losses": 3,
     "expired": 0,
     "breakeven": 0,
-    "total_pips": -141.3,
-    "smc_total": 2,
-    "smc_wins": 0,
-    "smc_losses": 2,
-    "smc_expired": 0,
-    "smc_breakeven": 0,
-    "smc_pips": -55.3,
-    "qe_total": 1,
-    "qe_wins": 0,
-    "qe_losses": 1,
-    "qe_expired": 0,
-    "qe_breakeven": 0,
-    "qe_pips": -86.0,
-    "both_total": 0,
-    "both_wins": 0,
-    "both_losses": 0,
-    "both_expired": 0,
-    "both_breakeven": 0,
-    "both_pips": 0
+    "total_pips": -141.3
   },
-  "last_heartbeat": "2026-12-15T03:31:30.294290+00:00",
-  "last_abort": {
-    "key": "state_fail",
-    "ts": "2026-12-14T00:45:19.730559+00:00"
-  }
+  "last_heartbeat": "2026-12-16T04:08:48.188632+00:00",
+  "last_c_warning": null
 }
