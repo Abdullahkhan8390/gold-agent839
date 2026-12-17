@@ -4,7 +4,7 @@
       "kind": "intraday",
       "side": "SHORT",
       "entry": 3707.96099,
-      "sl": 3716.5715612857143,
+      "sl": 3707.96099,
       "sl_initial": 3716.5715612857143,
       "tp1": 3699.3504187142858,
       "tp2": 3690.7398474285715,
@@ -22,7 +22,10 @@
       "id": "S20261217190142",
       "created_at": "2026-12-17T19:01:42.416315+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1797543000
+      "checked_until_ts": 1797544800,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-17T22:01:40.943770+00:00",
+      "sl_moved_to_be": true
     }
   ],
   "history": [
@@ -581,6 +584,6 @@
     "breakeven": 3,
     "total_pips": -43.8
   },
-  "last_heartbeat": "2026-12-17T21:01:47.714642+00:00",
+  "last_heartbeat": "2026-12-17T22:01:40.943770+00:00",
   "last_c_warning": null
 }
