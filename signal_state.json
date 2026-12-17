@@ -1,33 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "intraday",
-      "side": "SHORT",
-      "entry": 3707.96099,
-      "sl": 3707.96099,
-      "sl_initial": 3716.5715612857143,
-      "tp1": 3699.3504187142858,
-      "tp2": 3690.7398474285715,
-      "risk": 8.610571285714286,
-      "why": "H1 overbought (RSI 70)",
-      "hold": "4-24h",
-      "tf": "H1",
-      "sl_pips": 86.1,
-      "atr_used": 14.350952142857166,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 100,
-      "filter_notes": [],
-      "id": "S20261217190142",
-      "created_at": "2026-12-17T19:01:42.416315+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1797544800,
-      "tp1_hit": true,
-      "tp1_hit_at": "2026-12-17T22:01:40.943770+00:00",
-      "sl_moved_to_be": true
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "breakout",
@@ -574,16 +546,48 @@
       "exit_price": 3686.30923,
       "closed_at": "2026-12-17T18:01:43.245945+00:00",
       "age_hours": 2.7
+    },
+    {
+      "kind": "intraday",
+      "side": "SHORT",
+      "entry": 3707.96099,
+      "sl": 3707.96099,
+      "sl_initial": 3716.5715612857143,
+      "tp1": 3699.3504187142858,
+      "tp2": 3690.7398474285715,
+      "risk": 8.610571285714286,
+      "why": "H1 overbought (RSI 70)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 86.1,
+      "atr_used": 14.350952142857166,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "S20261217190142",
+      "created_at": "2026-12-17T19:01:42.416315+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797544800,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-17T22:01:40.943770+00:00",
+      "sl_moved_to_be": true,
+      "result": "WIN",
+      "pips": 129.2,
+      "exit_price": 3690.7398474285715,
+      "closed_at": "2026-12-17T23:01:50.603658+00:00",
+      "age_hours": 4.0
     }
   ],
   "stats": {
-    "total": 16,
-    "wins": 4,
+    "total": 17,
+    "wins": 5,
     "losses": 9,
     "expired": 0,
     "breakeven": 3,
-    "total_pips": -43.8
+    "total_pips": 85.4
   },
-  "last_heartbeat": "2026-12-17T22:01:40.943770+00:00",
+  "last_heartbeat": "2026-12-17T23:01:50.603658+00:00",
   "last_c_warning": null
 }
