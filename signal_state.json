@@ -1,33 +1,31 @@
 {
   "open_signals": [
     {
-      "kind": "scalp",
+      "kind": "intraday",
       "side": "SHORT",
-      "entry": 3681.47848,
-      "sl": 3681.47848,
-      "sl_initial": 3689.47848,
-      "tp1": 3673.47848,
-      "tp2": 3665.47848,
-      "risk": 8.0,
-      "why": "M15 overbought (RSI 68)",
-      "hold": "30m-4h",
-      "tf": "M15",
-      "sl_pips": 80.0,
-      "atr_used": 7.12891428571431,
+      "entry": 3674.30923,
+      "sl": 3686.30923,
+      "sl_initial": 3686.30923,
+      "tp1": 3662.30923,
+      "tp2": 3650.30923,
+      "risk": 12.0,
+      "why": "H1 momentum (RSI 59)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 12.394199285714292,
       "tp1_r": 1.0,
       "tp2_r": 2.0,
       "grade": "A",
       "score": 85,
       "filter_notes": [
-        "\u26a0\ufe0f Entry +0.6\u00d7ATR into move"
+        "\u2705 Pullback entry (-0.4\u00d7ATR)",
+        "\u26a0\ufe0f Weak volume 0.59x on momentum"
       ],
-      "id": "S20261217133208",
-      "created_at": "2026-12-17T13:32:08.684947+00:00",
+      "id": "S20261217151852",
+      "created_at": "2026-12-17T15:18:52.038261+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1797518700,
-      "tp1_hit": true,
-      "tp1_hit_at": "2026-12-17T14:01:43.479945+00:00",
-      "sl_moved_to_be": true
+      "checked_until_ts": 1797520732
     }
   ],
   "history": [
@@ -510,16 +508,50 @@
       "exit_price": 3691.764286857143,
       "closed_at": "2026-12-17T13:32:08.684947+00:00",
       "age_hours": 1.0
+    },
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3681.47848,
+      "sl": 3681.47848,
+      "sl_initial": 3689.47848,
+      "tp1": 3673.47848,
+      "tp2": 3665.47848,
+      "risk": 8.0,
+      "why": "M15 overbought (RSI 68)",
+      "hold": "30m-4h",
+      "tf": "M15",
+      "sl_pips": 80.0,
+      "atr_used": 7.12891428571431,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u26a0\ufe0f Entry +0.6\u00d7ATR into move"
+      ],
+      "id": "S20261217133208",
+      "created_at": "2026-12-17T13:32:08.684947+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797518700,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-17T14:01:43.479945+00:00",
+      "sl_moved_to_be": true,
+      "result": "WIN",
+      "pips": 120.0,
+      "exit_price": 3665.47848,
+      "closed_at": "2026-12-17T15:18:52.038261+00:00",
+      "age_hours": 1.8
     }
   ],
   "stats": {
-    "total": 14,
-    "wins": 3,
+    "total": 15,
+    "wins": 4,
     "losses": 8,
     "expired": 0,
     "breakeven": 3,
-    "total_pips": -43.8
+    "total_pips": 76.2
   },
-  "last_heartbeat": "2026-12-17T15:01:58.945134+00:00",
+  "last_heartbeat": "2026-12-17T15:18:52.038261+00:00",
   "last_c_warning": null
 }
