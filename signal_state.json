@@ -1,5 +1,30 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "intraday",
+      "side": "SHORT",
+      "entry": 3707.96099,
+      "sl": 3716.5715612857143,
+      "sl_initial": 3716.5715612857143,
+      "tp1": 3699.3504187142858,
+      "tp2": 3690.7398474285715,
+      "risk": 8.610571285714286,
+      "why": "H1 overbought (RSI 70)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 86.1,
+      "atr_used": 14.350952142857166,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 100,
+      "filter_notes": [],
+      "id": "S20261217190142",
+      "created_at": "2026-12-17T19:01:42.416315+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797534102
+    }
+  ],
   "history": [
     {
       "kind": "breakout",
@@ -556,6 +581,6 @@
     "breakeven": 3,
     "total_pips": -43.8
   },
-  "last_heartbeat": "2026-12-17T18:01:43.245945+00:00",
+  "last_heartbeat": "2026-12-17T19:01:42.416315+00:00",
   "last_c_warning": null
 }
