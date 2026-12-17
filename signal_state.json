@@ -1,33 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "intraday",
-      "side": "SHORT",
-      "entry": 3674.30923,
-      "sl": 3686.30923,
-      "sl_initial": 3686.30923,
-      "tp1": 3662.30923,
-      "tp2": 3650.30923,
-      "risk": 12.0,
-      "why": "H1 momentum (RSI 59)",
-      "hold": "4-24h",
-      "tf": "H1",
-      "sl_pips": 120.0,
-      "atr_used": 12.394199285714292,
-      "tp1_r": 1.0,
-      "tp2_r": 2.0,
-      "grade": "A",
-      "score": 85,
-      "filter_notes": [
-        "\u2705 Pullback entry (-0.4\u00d7ATR)",
-        "\u26a0\ufe0f Weak volume 0.59x on momentum"
-      ],
-      "id": "S20261217151852",
-      "created_at": "2026-12-17T15:18:52.038261+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1797525900
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "breakout",
@@ -542,16 +514,48 @@
       "exit_price": 3665.47848,
       "closed_at": "2026-12-17T15:18:52.038261+00:00",
       "age_hours": 1.8
+    },
+    {
+      "kind": "intraday",
+      "side": "SHORT",
+      "entry": 3674.30923,
+      "sl": 3686.30923,
+      "sl_initial": 3686.30923,
+      "tp1": 3662.30923,
+      "tp2": 3650.30923,
+      "risk": 12.0,
+      "why": "H1 momentum (RSI 59)",
+      "hold": "4-24h",
+      "tf": "H1",
+      "sl_pips": 120.0,
+      "atr_used": 12.394199285714292,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 85,
+      "filter_notes": [
+        "\u2705 Pullback entry (-0.4\u00d7ATR)",
+        "\u26a0\ufe0f Weak volume 0.59x on momentum"
+      ],
+      "id": "S20261217151852",
+      "created_at": "2026-12-17T15:18:52.038261+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797525900,
+      "result": "LOSS",
+      "pips": -120.0,
+      "exit_price": 3686.30923,
+      "closed_at": "2026-12-17T18:01:43.245945+00:00",
+      "age_hours": 2.7
     }
   ],
   "stats": {
-    "total": 15,
+    "total": 16,
     "wins": 4,
-    "losses": 8,
+    "losses": 9,
     "expired": 0,
     "breakeven": 3,
-    "total_pips": 76.2
+    "total_pips": -43.8
   },
-  "last_heartbeat": "2026-12-17T16:31:32.992675+00:00",
+  "last_heartbeat": "2026-12-17T18:01:43.245945+00:00",
   "last_c_warning": null
 }
