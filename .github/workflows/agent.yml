@@ -2,7 +2,7 @@ name: Gold Agent
 
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/15 * * * *'   # har 15 min
   workflow_dispatch:
 
 permissions:
@@ -27,113 +27,33 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install -q requests websocket-client
+        run: pip install -q requests
 
       - name: Syntax check
-        run: |
-          grep -n "^def _deriv_connect" agent.py || true
-          grep -n "^def fetch_deriv" agent.py || true
-          python -m py_compile agent.py && echo "agent.py syntax OK"
+        run: python -m py_compile agent.py && echo "agent.py OK"
 
       - name: Run agent
         env:
-          SKIP_DERIV: "1"      
           PYTHONUNBUFFERED: "1"
-          PYTHONPATH: ${{ github.workspace }}
-          USE_TOR: "0"
-          DERIV_APP_ID: ${{ secrets.DERIV_APP_ID || '1089' }}
-          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
-          TG_TOKEN: ${{ secrets.TG_TOKEN }}
-          TG_CHAT: ${{ secrets.TG_CHAT }}
+          # v11.6 sirf TwelveData aur Telegram use karta hai
+          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
-        run: |
-          cat > /tmp/probe.py <<'PY'
-          import sys, websocket
-          ok = False
-          for host in ["wss://ws.derivws.com/websockets/v3?app_id=1089",
-                       "wss://ws.binaryws.com/websockets/v3?app_id=1089"]:
-              try:
-                  ws = websocket.create_connection(host, timeout=25,
-                                                   origin="https://app.deriv.com")
-                  ws.send('{"ping":1}')
-                  print("OK  ", host.split('/')[2], ws.recv()[:80])
-                  ws.close(); ok = True; break
-              except Exception as e:
-                  print("FAIL", host.split('/')[2], type(e).__name__, str(e)[:90])
-          sys.exit(0 if ok else 1)
-          PY
-
-          echo "── probe: direct ──"
-          if python /tmp/probe.py; then
-            echo "→ direct OK — running agent directly"
-            python agent.py
-            exit 0
-          fi
-
-          echo "── start Tor ──"
-          sudo apt-get update -qq
-          sudo apt-get install -y tor torsocks
-          sudo systemctl stop tor 2>/dev/null || true
-          sudo pkill -x tor 2>/dev/null || true
-          sleep 2
-          rm -rf /tmp/tor-data && mkdir -p /tmp/tor-data && chmod 700 /tmp/tor-data
-          tor --SocksPort 9050 --DataDirectory /tmp/tor-data > /tmp/tor.log 2>&1 &
-          OK=0
-          for i in $(seq 1 60); do
-            if grep -q "Bootstrapped 100%" /tmp/tor.log 2>/dev/null; then
-              echo "Tor bootstrapped after ${i}s"; OK=1; break
-            fi
-            sleep 1
-          done
-          if [ "$OK" = "0" ]; then
-            echo "Tor bootstrap FAILED"; tail -15 /tmp/tor.log
-          fi
-
-          echo "── probe: via torsocks ──"
-          if torsocks python /tmp/probe.py; then
-            echo "→ Tor OK — running agent through torsocks"
-            torsocks python agent.py
-          else
-            echo "→ Deriv unreachable — running direct (TwelveData path)"
-            python agent.py
-          fi
+          # optional: agar tum VERBOSE logs chahte ho to 1 karo
+          VERBOSE: "0"
+        run: python agent.py
 
       - name: Persist state
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          mkdir -p /tmp/backup
-          if [ -f signal_state.json ]; then cp signal_state.json /tmp/backup/; fi
-          if [ -d signals ]; then cp -r signals /tmp/backup/; fi
-
-          if [ ! -f /tmp/backup/signal_state.json ]; then
-            echo "No state file generated"
-            exit 0
-          fi
-
-          git add signal_state.json signals/ 2>/dev/null || true
-          if git diff --staged --quiet; then
-            echo "No state changes"
-            exit 0
-          fi
-          git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
-
-          if ! git push; then
-            echo "Push rejected — retrying with fresh base"
-            sleep 10
-            BRANCH="${GITHUB_REF_NAME:-main}"
-            git fetch origin "$BRANCH"
-            git reset --hard "origin/$BRANCH"
-            if [ -f /tmp/backup/signal_state.json ]; then cp /tmp/backup/signal_state.json .; fi
-            mkdir -p signals
-            if [ -d /tmp/backup/signals ]; then cp -r /tmp/backup/signals/. signals/; fi
-            git add signal_state.json signals/ 2>/dev/null || true
-            if git diff --staged --quiet; then exit 0; fi
-            git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
-            git push
+          
+          if [ ! -f signal_state.json ]; then
+            echo "No state file"; exit 0
           fi
           
+          git add signal_state.json signals/ 2>/dev/null || true
+          git diff --staged --quiet && echo "No changes" && exit 0
+          
+          git commit -m "Update state $(date -u +%Y-%m-%d_%H:%M)"
+          git push || (git pull --rebase && git push)
