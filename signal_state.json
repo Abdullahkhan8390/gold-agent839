@@ -1,32 +1,5 @@
 {
-  "open_signals": [
-    {
-      "kind": "scalp",
-      "side": "SHORT",
-      "entry": 3656.17345,
-      "sl": 3662.67345,
-      "sl_initial": 3662.67345,
-      "tp1": 3649.67345,
-      "tp2": 3644.47345,
-      "risk": 6.5,
-      "why": "M15 reject EMA20",
-      "hold": "30m-3h",
-      "tf": "M15",
-      "sl_pips": 65.0,
-      "atr_used": 5.3102564285713925,
-      "tp1_r": 1.0,
-      "tp2_r": 1.8,
-      "grade": "A",
-      "score": 110,
-      "filter_notes": [
-        "\u2705 Active session"
-      ],
-      "id": "S20261218203031",
-      "created_at": "2026-12-18T20:30:31.708134+00:00",
-      "max_hours": 24,
-      "checked_until_ts": 1797625831
-    }
-  ],
+  "open_signals": [],
   "history": [
     {
       "kind": "breakout",
@@ -767,16 +740,50 @@
       "exit_price": 3656.84195,
       "closed_at": "2026-12-18T20:15:28.126180+00:00",
       "age_hours": 1.5
+    },
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3656.17345,
+      "sl": 3656.17345,
+      "sl_initial": 3662.67345,
+      "tp1": 3649.67345,
+      "tp2": 3644.47345,
+      "risk": 6.5,
+      "why": "M15 reject EMA20",
+      "hold": "30m-3h",
+      "tf": "M15",
+      "sl_pips": 65.0,
+      "atr_used": 5.3102564285713925,
+      "tp1_r": 1.0,
+      "tp2_r": 1.8,
+      "grade": "A",
+      "score": 110,
+      "filter_notes": [
+        "\u2705 Active session"
+      ],
+      "id": "S20261218203031",
+      "created_at": "2026-12-18T20:30:31.708134+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797629400,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-20T22:00:37.198008+00:00",
+      "sl_moved_to_be": true,
+      "result": "BREAKEVEN",
+      "pips": 32.5,
+      "exit_price": 3656.17345,
+      "closed_at": "2026-12-20T22:00:37.198008+00:00",
+      "age_hours": 49.5
     }
   ],
   "stats": {
-    "total": 22,
+    "total": 23,
     "wins": 6,
     "losses": 11,
     "expired": 0,
-    "breakeven": 5,
-    "total_pips": 172.9
+    "breakeven": 6,
+    "total_pips": 205.4
   },
-  "last_heartbeat": "2026-12-18T20:30:31.708134+00:00",
+  "last_heartbeat": "2026-12-20T22:00:37.198008+00:00",
   "last_c_warning": null
 }
