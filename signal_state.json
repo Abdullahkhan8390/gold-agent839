@@ -25,7 +25,7 @@
       "id": "S20261221060035",
       "created_at": "2026-12-21T06:00:35.151997+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1797849000,
+      "checked_until_ts": 1797850800,
       "tp1_hit": true,
       "tp1_hit_at": "2026-12-21T07:30:27.254927+00:00",
       "sl_moved_to_be": true,
@@ -920,6 +920,6 @@
     "breakeven": 6,
     "total_pips": 284.1
   },
-  "last_heartbeat": "2026-12-21T10:00:41.526565+00:00",
+  "last_heartbeat": "2026-12-21T11:00:51.692300+00:00",
   "last_c_warning": null
 }
