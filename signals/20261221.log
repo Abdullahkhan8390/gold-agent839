@@ -649,3 +649,44 @@ Spot: 3624.63
 
 📊 STATS (29)
   W:10 L:13 BE:6 Exp:0 · Win 43% · +467p
+
+
+=== 2026-12-21T15:01:04.895338+00:00 ===
+🥇 GOLD — 2026-12-21 20:01 PKT
+Spot: 3622.79
+
+🎯 INTRADAY [A]
+🔴 SELL @ 3622.79  [🏆 A · 110]
+  SL:  3632.79  (100p / $10.00)
+  TP1: 3612.79  (1.0R · 50%, SL→BE)
+  TP2: 3600.79  (2.2R · rest)
+  Why: H1 breakdown < 3625.09
+  ATR: 14.17 · sized to 100p
+  Hold: 3-12h · H1
+  ✅ Active session
+
+📈 RESULT(S)
+  🔴 LOSS · SELL 3624.63 → 3634.63 (-100p) · 0.5h
+
+🔓 GOLD — Active
+⏰ 2026-12-21 20:01 PKT
+💰 Spot: 3622.79
+
+📊 Market:
+  H1 RSI: 22 · ATR: 14.17
+  Bias: M15 -1.00 (STRONG BEAR) · H1 -1.00 (STRONG BEAR) · H4 -1.00 (STRONG BEAR) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (2 upcoming)
+  DXY 4h: -0.05% (USD flat)
+  Volume: 2.91x (VERY STRONG)
+
+🔓 OPEN (1)
+  · 🔴 SELL @ 3622.79 [🏆 A]
+    SL 3632.79 · TP1 3612.79 · TP2 3600.79
+    Now 3622.79 → +0p
+    TP1 in 100p · TP2 in 220p
+    Age 0.0h · hold 3-12h
+
+📊 STATS (30)
+  W:10 L:14 BE:6 Exp:0 · Win 42% · +367p
