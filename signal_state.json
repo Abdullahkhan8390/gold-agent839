@@ -1,5 +1,32 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "reversal",
+      "side": "SHORT",
+      "entry": 3684.59838,
+      "sl": 3689.09838,
+      "sl_initial": 3689.09838,
+      "tp1": 3680.09838,
+      "tp2": 3675.59838,
+      "risk": 4.5,
+      "why": "H1 RSI 92 exhausted \u00b7 H4/D1 bearish",
+      "hold": "1-4h",
+      "tf": "M15",
+      "sl_pips": 45.0,
+      "atr_used": 3.873034285714344,
+      "tp1_r": 1.0,
+      "tp2_r": 2.0,
+      "grade": "A",
+      "score": 95,
+      "filter_notes": [
+        "\u26a0\ufe0f Off-hours (Asia)"
+      ],
+      "id": "S20261221010041",
+      "created_at": "2026-12-21T01:00:41.951606+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797814841
+    }
+  ],
   "history": [
     {
       "kind": "breakout",
@@ -784,6 +811,6 @@
     "breakeven": 6,
     "total_pips": 205.4
   },
-  "last_heartbeat": "2026-12-21T00:15:26.520782+00:00",
+  "last_heartbeat": "2026-12-21T01:00:41.951606+00:00",
   "last_c_warning": null
 }
