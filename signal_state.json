@@ -1,5 +1,32 @@
 {
-  "open_signals": [],
+  "open_signals": [
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3612.84728,
+      "sl": 3619.34728,
+      "sl_initial": 3619.34728,
+      "tp1": 3606.34728,
+      "tp2": 3601.14728,
+      "risk": 6.5,
+      "why": "M15 momentum (RSI 44)",
+      "hold": "30m-3h",
+      "tf": "M15",
+      "sl_pips": 65.0,
+      "atr_used": 6.248992857142866,
+      "tp1_r": 1.0,
+      "tp2_r": 1.8,
+      "grade": "A",
+      "score": 95,
+      "filter_notes": [
+        "\u26a0\ufe0f Off-hours (Asia)"
+      ],
+      "id": "S20261222020034",
+      "created_at": "2026-12-22T02:00:34.917556+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797904834
+    }
+  ],
   "history": [
     {
       "kind": "breakout",
@@ -1162,6 +1189,6 @@
     "breakeven": 9,
     "total_pips": 416.6
   },
-  "last_heartbeat": "2026-12-22T01:45:26.979357+00:00",
+  "last_heartbeat": "2026-12-22T02:00:34.917556+00:00",
   "last_c_warning": null
 }
