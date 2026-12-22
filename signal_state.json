@@ -1,30 +1,30 @@
 {
   "open_signals": [
     {
-      "kind": "scalp",
+      "kind": "intraday",
       "side": "SHORT",
-      "entry": 3597.1223,
-      "sl": 3603.6223,
-      "sl_initial": 3603.6223,
-      "tp1": 3590.6223,
-      "tp2": 3585.4223,
-      "risk": 6.5,
-      "why": "M15 reject EMA20",
-      "hold": "30m-3h",
-      "tf": "M15",
-      "sl_pips": 65.0,
-      "atr_used": 7.398542142857098,
+      "entry": 3587.95881,
+      "sl": 3597.95881,
+      "sl_initial": 3597.95881,
+      "tp1": 3577.95881,
+      "tp2": 3565.95881,
+      "risk": 10.0,
+      "why": "H1 momentum (RSI 30)",
+      "hold": "3-12h",
+      "tf": "H1",
+      "sl_pips": 100.0,
+      "atr_used": 12.680807142857182,
       "tp1_r": 1.0,
-      "tp2_r": 1.8,
+      "tp2_r": 2.2,
       "grade": "A",
       "score": 110,
       "filter_notes": [
         "\u2705 Active session"
       ],
-      "id": "S20261222073031",
-      "created_at": "2026-12-22T07:30:31.541742+00:00",
+      "id": "S20261222100034",
+      "created_at": "2026-12-22T10:00:34.765725+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1797930000
+      "checked_until_ts": 1797933634
     }
   ],
   "history": [
@@ -1313,16 +1313,52 @@
       "exit_price": 3601.29474,
       "closed_at": "2026-12-22T07:30:31.541742+00:00",
       "age_hours": 0.5
+    },
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3597.1223,
+      "sl": 3595.1723,
+      "sl_initial": 3603.6223,
+      "tp1": 3590.6223,
+      "tp2": 3585.4223,
+      "risk": 6.5,
+      "why": "M15 reject EMA20",
+      "hold": "30m-3h",
+      "tf": "M15",
+      "sl_pips": 65.0,
+      "atr_used": 7.398542142857098,
+      "tp1_r": 1.0,
+      "tp2_r": 1.8,
+      "grade": "A",
+      "score": 110,
+      "filter_notes": [
+        "\u2705 Active session"
+      ],
+      "id": "S20261222073031",
+      "created_at": "2026-12-22T07:30:31.541742+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797930000,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-22T10:00:34.765725+00:00",
+      "sl_moved_to_be": true,
+      "trail_active": true,
+      "exit_reason": "TRAIL",
+      "result": "BREAKEVEN",
+      "pips": 32.5,
+      "exit_price": 3597.1223,
+      "closed_at": "2026-12-22T10:00:34.765725+00:00",
+      "age_hours": 2.5
     }
   ],
   "stats": {
-    "total": 38,
+    "total": 39,
     "wins": 11,
     "losses": 18,
     "expired": 0,
-    "breakeven": 9,
-    "total_pips": 319.1
+    "breakeven": 10,
+    "total_pips": 351.6
   },
-  "last_heartbeat": "2026-12-22T08:30:46.444603+00:00",
+  "last_heartbeat": "2026-12-22T10:00:34.765725+00:00",
   "last_c_warning": null
 }
