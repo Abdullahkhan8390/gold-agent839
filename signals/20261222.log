@@ -692,3 +692,44 @@ Spot: 3606.46
 
 📊 STATS (40)
   W:11 L:18 BE:11 Exp:0 · Win 38% · +402p
+
+
+=== 2026-12-22T15:45:29.623672+00:00 ===
+🥇 GOLD — 2026-12-22 20:45 PKT
+Spot: 3606.59
+
+⚡ SCALP [A]
+🔴 SELL @ 3606.59  [🏆 A · 110]
+  SL:  3613.09  (65p / $6.50)
+  TP1: 3600.09  (1.0R · 50%, SL→BE)
+  TP2: 3594.89  (1.8R · rest)
+  Why: M15 momentum (RSI 61)
+  ATR: 9.69 · sized to 65p
+  Hold: 30m-3h · M15
+  ✅ Active session
+
+📈 RESULT(S)
+  🔴 LOSS · SELL 3606.46 → 3612.96 (-65p) · 0.5h
+
+🔓 GOLD — Active
+⏰ 2026-12-22 20:45 PKT
+💰 Spot: 3606.59
+
+📊 Market:
+  H1 RSI: 48 · ATR: 16.38
+  Bias: M15 -0.33 (BEAR) · H1 -0.33 (BEAR) · H4 -1.00 (STRONG BEAR) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (2 upcoming)
+  DXY 4h: -0.12% (USD soft → Gold mild bullish)
+  Volume: 1.87x (STRONG)
+
+🔓 OPEN (1)
+  · 🔴 SELL @ 3606.59 [🏆 A]
+    SL 3613.09 · TP1 3600.09 · TP2 3594.89
+    Now 3606.59 → +0p
+    TP1 in 65p · TP2 in 117p
+    Age 0.0h · hold 30m-3h
+
+📊 STATS (41)
+  W:11 L:19 BE:11 Exp:0 · Win 37% · +337p
