@@ -733,3 +733,33 @@ Spot: 3606.59
 
 📊 STATS (41)
   W:11 L:19 BE:11 Exp:0 · Win 37% · +337p
+
+
+=== 2026-12-22T16:15:47.646210+00:00 ===
+🟡 TP1 HIT — 50% Closed · SL → BE
+  ✅ 🔴 SELL @ 3606.59 → TP1 3600.09
+  Banked +32p · SL moved to BE 3606.59
+  TP2 3594.89 still live · hold 30m-3h
+
+🔓 GOLD — Active
+⏰ 2026-12-22 21:15 PKT
+💰 Spot: 3601.40
+
+📊 Market:
+  H1 RSI: 46 · ATR: 16.33
+  Bias: M15 -0.33 (BEAR) · H1 -1.00 (STRONG BEAR) · H4 -1.00 (STRONG BEAR) · D1 -1.00 (STRONG BEAR)
+
+🔍 Filters:
+  News: ✅ clear (2 upcoming)
+  DXY 4h: -0.01% (USD flat)
+  Volume: 0.12x (DEAD → signals blocked)
+
+🔓 OPEN (1)
+  · 🔴 SELL @ 3606.59 [🏆 A]
+    SL 3604.64 · TP1 3600.09 · TP2 3594.89 · SL→BE ✓
+    Now 3601.40 → +52p
+    TP2 in 65p · BE locked
+    Age 0.5h · hold 30m-3h
+
+📊 STATS (41)
+  W:11 L:19 BE:11 Exp:0 · Win 37% · +337p

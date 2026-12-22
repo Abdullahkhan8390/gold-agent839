@@ -4,7 +4,7 @@
       "kind": "scalp",
       "side": "SHORT",
       "entry": 3606.59285,
-      "sl": 3613.09285,
+      "sl": 3604.64285,
       "sl_initial": 3613.09285,
       "tp1": 3600.09285,
       "tp2": 3594.89285,
@@ -24,7 +24,12 @@
       "id": "S20261222154528",
       "created_at": "2026-12-22T15:45:28.528201+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1797954328
+      "checked_until_ts": 1797956100,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-22T16:15:46.506616+00:00",
+      "sl_moved_to_be": true,
+      "trail_active": true,
+      "exit_reason": "TRAIL"
     }
   ],
   "history": [
@@ -1427,6 +1432,6 @@
     "breakeven": 11,
     "total_pips": 336.6
   },
-  "last_heartbeat": "2026-12-22T15:45:28.528201+00:00",
+  "last_heartbeat": "2026-12-22T16:15:46.506616+00:00",
   "last_c_warning": null
 }
