@@ -1,31 +1,31 @@
 {
   "open_signals": [
     {
-      "kind": "intraday",
+      "kind": "scalp",
       "side": "SHORT",
-      "entry": 3599.32333,
-      "sl": 3609.32333,
-      "sl_initial": 3609.32333,
-      "tp1": 3589.32333,
-      "tp2": 3577.32333,
-      "risk": 10.0,
-      "why": "H1 momentum (RSI 54)",
-      "hold": "3-12h",
-      "tf": "H1",
-      "sl_pips": 100.0,
-      "atr_used": 12.737409285714259,
+      "entry": 3606.46278,
+      "sl": 3612.96278,
+      "sl_initial": 3612.96278,
+      "tp1": 3599.96278,
+      "tp2": 3594.76278,
+      "risk": 6.5,
+      "why": "M15 momentum (RSI 50)",
+      "hold": "30m-3h",
+      "tf": "M15",
+      "sl_pips": 65.0,
+      "atr_used": 6.2672978571427915,
       "tp1_r": 1.0,
-      "tp2_r": 2.2,
+      "tp2_r": 1.8,
       "grade": "A",
       "score": 80,
       "filter_notes": [
-        "\u26a0\ufe0f Weak volume 0.65x on momentum",
+        "\u26a0\ufe0f Weak volume 0.57x on momentum",
         "\u26a0\ufe0f Off-hours (Asia)"
       ],
-      "id": "S20261223020037",
-      "created_at": "2026-12-23T02:00:37.190988+00:00",
+      "id": "S20261223030053",
+      "created_at": "2026-12-23T03:00:53.428493+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1797991237
+      "checked_until_ts": 1797994853
     }
   ],
   "history": [
@@ -1559,16 +1559,48 @@
       "exit_price": 3604.38293,
       "closed_at": "2026-12-23T02:00:37.190988+00:00",
       "age_hours": 2.3
+    },
+    {
+      "kind": "intraday",
+      "side": "SHORT",
+      "entry": 3599.32333,
+      "sl": 3609.32333,
+      "sl_initial": 3609.32333,
+      "tp1": 3589.32333,
+      "tp2": 3577.32333,
+      "risk": 10.0,
+      "why": "H1 momentum (RSI 54)",
+      "hold": "3-12h",
+      "tf": "H1",
+      "sl_pips": 100.0,
+      "atr_used": 12.737409285714259,
+      "tp1_r": 1.0,
+      "tp2_r": 2.2,
+      "grade": "A",
+      "score": 80,
+      "filter_notes": [
+        "\u26a0\ufe0f Weak volume 0.65x on momentum",
+        "\u26a0\ufe0f Off-hours (Asia)"
+      ],
+      "id": "S20261223020037",
+      "created_at": "2026-12-23T02:00:37.190988+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797991237,
+      "result": "LOSS",
+      "pips": -100.0,
+      "exit_price": 3609.32333,
+      "closed_at": "2026-12-23T03:00:53.428493+00:00",
+      "age_hours": 1.0
     }
   ],
   "stats": {
-    "total": 45,
+    "total": 46,
     "wins": 12,
-    "losses": 20,
+    "losses": 21,
     "expired": 0,
     "breakeven": 13,
-    "total_pips": 445.6
+    "total_pips": 345.6
   },
-  "last_heartbeat": "2026-12-23T02:00:37.190988+00:00",
+  "last_heartbeat": "2026-12-23T03:00:53.428493+00:00",
   "last_c_warning": null
 }
