@@ -1,32 +1,31 @@
 {
   "open_signals": [
     {
-      "kind": "scalp",
+      "kind": "intraday",
       "side": "SHORT",
-      "entry": 3604.38293,
-      "sl": 3609.6748955,
-      "sl_initial": 3609.6748955,
-      "tp1": 3599.0909645000006,
-      "tp2": 3594.857392100001,
-      "risk": 5.2919654999996055,
-      "why": "M15 momentum (RSI 75)",
-      "hold": "30m-3h",
-      "tf": "M15",
-      "sl_pips": 52.9,
-      "atr_used": 3.3168849999999566,
+      "entry": 3599.32333,
+      "sl": 3609.32333,
+      "sl_initial": 3609.32333,
+      "tp1": 3589.32333,
+      "tp2": 3577.32333,
+      "risk": 10.0,
+      "why": "H1 momentum (RSI 54)",
+      "hold": "3-12h",
+      "tf": "H1",
+      "sl_pips": 100.0,
+      "atr_used": 12.737409285714259,
       "tp1_r": 1.0,
-      "tp2_r": 1.8,
-      "grade": "B",
-      "score": 65,
+      "tp2_r": 2.2,
+      "grade": "A",
+      "score": 80,
       "filter_notes": [
-        "\u2705 Pullback entry (-0.4\u00d7ATR)",
-        "\ud83d\udeab Very weak volume 0.26x on momentum",
+        "\u26a0\ufe0f Weak volume 0.65x on momentum",
         "\u26a0\ufe0f Off-hours (Asia)"
       ],
-      "id": "S20261222234525",
-      "created_at": "2026-12-22T23:45:25.979566+00:00",
+      "id": "S20261223020037",
+      "created_at": "2026-12-23T02:00:37.190988+00:00",
       "max_hours": 24,
-      "checked_until_ts": 1797986700
+      "checked_until_ts": 1797991237
     }
   ],
   "history": [
@@ -1522,16 +1521,54 @@
       "exit_price": 3601.42397,
       "closed_at": "2026-12-22T23:45:25.979566+00:00",
       "age_hours": 3.7
+    },
+    {
+      "kind": "scalp",
+      "side": "SHORT",
+      "entry": 3604.38293,
+      "sl": 3602.7953403500005,
+      "sl_initial": 3609.6748955,
+      "tp1": 3599.0909645000006,
+      "tp2": 3594.857392100001,
+      "risk": 5.2919654999996055,
+      "why": "M15 momentum (RSI 75)",
+      "hold": "30m-3h",
+      "tf": "M15",
+      "sl_pips": 52.9,
+      "atr_used": 3.3168849999999566,
+      "tp1_r": 1.0,
+      "tp2_r": 1.8,
+      "grade": "B",
+      "score": 65,
+      "filter_notes": [
+        "\u2705 Pullback entry (-0.4\u00d7ATR)",
+        "\ud83d\udeab Very weak volume 0.26x on momentum",
+        "\u26a0\ufe0f Off-hours (Asia)"
+      ],
+      "id": "S20261222234525",
+      "created_at": "2026-12-22T23:45:25.979566+00:00",
+      "max_hours": 24,
+      "checked_until_ts": 1797986700,
+      "tp1_hit": true,
+      "tp1_hit_at": "2026-12-23T02:00:37.190988+00:00",
+      "sl_moved_to_be": true,
+      "trail_active": true,
+      "exit_reason": "TRAIL",
+      "result": "BREAKEVEN",
+      "pips": 26.5,
+      "exit_price": 3604.38293,
+      "closed_at": "2026-12-23T02:00:37.190988+00:00",
+      "age_hours": 2.3
     }
   ],
   "stats": {
-    "total": 44,
+    "total": 45,
     "wins": 12,
     "losses": 20,
     "expired": 0,
-    "breakeven": 12,
-    "total_pips": 419.1
+    "breakeven": 13,
+    "total_pips": 445.6
   },
-  "last_heartbeat": "2026-12-23T00:45:41.075937+00:00",
+  "last_heartbeat": "2026-12-23T02:00:37.190988+00:00",
   "last_c_warning": null
 }
